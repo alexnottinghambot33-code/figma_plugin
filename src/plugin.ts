@@ -118,9 +118,14 @@ const TEXT_ZONE_TYPES = new Set([
 async function createBoardWithZones(
   name: string, width: number, height: number,
   zones: Array<{ zoneType: string; label: string }>,
-  boardIndex: number, boardCount: number
+  boardIndex: number, boardCount: number,
+  targetPage?: PageNode
 ): Promise<{ board: FrameNode; zoneCount: number }> {
   const board = figma.createFrame();
+  // Ensure board is on the correct page
+  if (targetPage) {
+    targetPage.appendChild(board);
+  }
   board.name = boardCount > 1 ? `${name} — Board ${boardIndex + 1}` : name;
   board.x = boardIndex * (width + 100);
   board.y = 0;
@@ -197,12 +202,11 @@ async function buildTemplate(data: {
   const { name, width, height, boardCount, zones, target } = data;
   console.log('[Ad Creator] buildTemplate', { name, width, height, boardCount, zoneCount: zones.length, target });
 
+  let targetPage: PageNode = figma.currentPage;
   if (target === "new") {
-    try {
-      const newPage = figma.createPage();
-      newPage.name = name;
-      figma.currentPage = newPage;
-    } catch (_) {}
+    targetPage = figma.createPage();
+    targetPage.name = name;
+    figma.currentPage = targetPage;
   }
 
   const boardZones: Record<number, typeof zones> = {};
@@ -217,7 +221,7 @@ async function buildTemplate(data: {
 
   for (let i = 0; i < boardCount; i++) {
     const zonesForBoard = boardZones[i + 1] || [];
-    const { board, zoneCount } = await createBoardWithZones(name, width, height, zonesForBoard, i, boardCount);
+    const { board, zoneCount } = await createBoardWithZones(name, width, height, zonesForBoard, i, boardCount, targetPage);
     createdBoards.push(board);
     totalZones += zoneCount;
   }
