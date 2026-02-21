@@ -151,7 +151,7 @@ function downloadFile(filename: string, content: string, mimeType = 'text/markdo
 
 function settingsShowStatus(msg: string, isError = false) {
   settingsStatusEl.textContent = msg;
-  settingsStatusEl.style.color = isError ? '#ff6b6b' : '#00BFA5';
+  settingsStatusEl.style.color = isError ? '#ff6b6b' : '#0D99FF';
   setTimeout(() => { settingsStatusEl.textContent = ''; }, 4000);
 }
 
@@ -409,7 +409,7 @@ const variantControls = document.getElementById('variant-controls') as HTMLDivEl
 // ── Helpers ──
 function showStatus(msg: string, isError = false) {
   statusEl.textContent = msg;
-  statusEl.style.color = isError ? '#ff6b6b' : '#00BFA5';
+  statusEl.style.color = isError ? '#ff6b6b' : '#0D99FF';
   setTimeout(() => { statusEl.textContent = ''; }, 4000);
 }
 
@@ -793,7 +793,7 @@ narrativeSelect.addEventListener('change', () => {
       activeNarrative = { name: n.name, components: n.components.map(c => ({ label: c.label.toLowerCase(), zoneType: c.zoneType })) };
       narrativeMappingEl.classList.remove('hidden');
       narrativeMappingEl.innerHTML = activeNarrative.components
-        .map(c => `<span style="color:#00BFA5">${c.label}</span> → #${c.zoneType}`)
+        .map(c => `<span style="color:#0D99FF">${c.label}</span> → #${c.zoneType}`)
         .join(' · ');
     }
   }
@@ -895,7 +895,7 @@ let tbEditingId: string | null = null; // when editing a saved template
 
 function tbShowStatus(msg: string, isError = false) {
   tbStatusEl.textContent = msg;
-  tbStatusEl.style.color = isError ? "#ff6b6b" : "#00BFA5";
+  tbStatusEl.style.color = isError ? "#ff6b6b" : "#0D99FF";
   setTimeout(() => { tbStatusEl.textContent = ""; }, 4000);
 }
 
@@ -1318,7 +1318,7 @@ function narUuid(): string { try { return crypto.randomUUID(); } catch { return 
 
 function narShowStatus(msg: string, isError = false) {
   narStatusEl.textContent = msg;
-  narStatusEl.style.color = isError ? '#ff6b6b' : '#00BFA5';
+  narStatusEl.style.color = isError ? '#ff6b6b' : '#0D99FF';
   setTimeout(() => { narStatusEl.textContent = ''; }, 4000);
 }
 
@@ -1599,7 +1599,7 @@ genRenderSaved();
 // ── Helpers ──
 function genShowStatus(msg: string, isError = false) {
   genStatusEl.textContent = msg;
-  genStatusEl.style.color = isError ? '#ff6b6b' : '#00BFA5';
+  genStatusEl.style.color = isError ? '#ff6b6b' : '#0D99FF';
   setTimeout(() => { genStatusEl.textContent = ''; }, 5000);
 }
 
@@ -1740,7 +1740,7 @@ let imgSelectedIndex = -1;
 
 function imgShowStatus(msg: string, isError = false) {
   imgStatusEl.textContent = msg;
-  imgStatusEl.style.color = isError ? '#ff6b6b' : '#00BFA5';
+  imgStatusEl.style.color = isError ? '#ff6b6b' : '#0D99FF';
   setTimeout(() => { imgStatusEl.textContent = ''; }, 4000);
 }
 
