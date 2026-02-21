@@ -420,6 +420,42 @@ figma.ui.onmessage = async (message: any) => {
     }
   }
 
+  // ── Export tab handlers ──
+  if (message.type === "scan-pages") {
+    const pages = figma.root.children.map(page => ({
+      name: page.name,
+      id: page.id,
+      frames: page.children
+        .filter(n => n.type === "FRAME")
+        .map(f => ({ name: f.name, id: f.id, width: Math.round(f.width), height: Math.round(f.height) }))
+    }));
+    figma.ui.postMessage({ type: "scan-pages-result", data: { pages } });
+  }
+
+  if (message.type === "export-preview") {
+    const node = figma.getNodeById(message.nodeId);
+    if (node && "exportAsync" in node) {
+      const bytes = await (node as FrameNode).exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: 0.15 } });
+      const base64 = figma.base64Encode(bytes);
+      figma.ui.postMessage({ type: "export-preview-result", data: { nodeId: message.nodeId, dataUrl: 'data:image/png;base64,' + base64 } });
+    }
+  }
+
+  if (message.type === "export-board") {
+    const node = figma.getNodeById(message.nodeId);
+    if (node && "exportAsync" in node) {
+      const settings: ExportSettings = { format: message.format };
+      if (message.format === 'PNG' || message.format === 'JPG') {
+        settings.constraint = { type: 'SCALE', value: message.scale || 1 };
+      }
+      const bytes = await (node as FrameNode).exportAsync(settings);
+      figma.ui.postMessage({
+        type: "export-board-result",
+        data: { nodeId: message.nodeId, bytes: Array.from(bytes), filename: message.filename }
+      });
+    }
+  }
+
   if (message.type === "fill-image") {
     try {
       let target: SceneNode | null = null;

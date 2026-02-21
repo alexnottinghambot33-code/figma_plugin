@@ -271,6 +271,35 @@
     }
     .img-thumb:hover .img-remove { opacity: 1; }
     .img-thumb .img-remove:hover { color: #ff6b6b; }
+    /* Export tab */
+    .export-preview-grid {
+      display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px;
+    }
+    .export-preview-grid .export-thumb {
+      border-radius: 4px; overflow: hidden; background: #252525;
+      aspect-ratio: 1; position: relative;
+    }
+    .export-preview-grid .export-thumb img {
+      width: 100%; height: 100%; object-fit: contain; display: block;
+    }
+    .export-preview-grid .export-thumb .export-thumb-name {
+      position: absolute; bottom: 0; left: 0; right: 0; padding: 2px 4px;
+      background: rgba(0,0,0,0.7); font-size: 9px; color: #aaa;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .export-page-group { margin-bottom: 6px; }
+    .export-page-header {
+      display: flex; align-items: center; gap: 6px; cursor: pointer;
+      padding: 4px 6px; border-radius: 3px; font-size: 12px; color: #ccc;
+    }
+    .export-page-header:hover { background: #2a2a2a; }
+    .export-frame-list { padding-left: 18px; }
+    .export-frame-item {
+      display: flex; align-items: center; gap: 6px; padding: 2px 4px; font-size: 11px;
+    }
+    .export-frame-item input[type="checkbox"] { width: auto; margin: 0; }
+    .export-frame-dims { color: #666; font-size: 10px; }
+
     .img-thumb .img-name {
       position: absolute; bottom: 0; left: 0; right: 0; padding: 2px 4px;
       background: rgba(0,0,0,0.7); font-size: 9px; color: #aaa;
@@ -330,6 +359,7 @@
     <button id="tab-btn-build">Build</button>
     <button id="tab-btn-copy">Copy</button>
     <button id="tab-btn-images">Images</button>
+    <button id="tab-btn-export">Export</button>
   </div>
 
   <!-- ═══════════ COPY TAB ═══════════ -->
@@ -564,6 +594,71 @@
     </div>
 
     <div id="img-status" class="status-line"></div>
+  </div>
+
+  <!-- ═══════════ EXPORT TAB ═══════════ -->
+  <div id="tab-export" class="tab-content hidden">
+    <h3>Export</h3>
+
+    <div class="section">
+      <button class="btn-primary" id="export-scan-btn" style="width:100%">Scan Pages</button>
+      <div id="export-scan-status" style="font-size:11px;color:#888;margin-top:4px"></div>
+    </div>
+
+    <div id="export-pages-container" class="section hidden">
+      <div class="btn-row">
+        <button class="btn-secondary btn-sm" id="export-select-all">Select All</button>
+        <button class="btn-secondary btn-sm" id="export-deselect-all">Deselect All</button>
+      </div>
+      <div id="export-pages-list"></div>
+    </div>
+
+    <div id="export-preview-container" class="section hidden">
+      <h4>Preview</h4>
+      <div id="export-preview-grid" class="export-preview-grid"></div>
+    </div>
+
+    <div id="export-settings" class="section hidden">
+      <h4>Export Settings</h4>
+      <label class="field-label">Format</label>
+      <select id="export-format">
+        <option value="PNG">PNG</option>
+        <option value="JPG">JPG</option>
+        <option value="SVG">SVG</option>
+        <option value="PDF">PDF</option>
+      </select>
+
+      <div id="export-scale-row">
+        <label class="field-label">Scale</label>
+        <select id="export-scale">
+          <option value="1">1x</option>
+          <option value="2">2x</option>
+          <option value="3">3x</option>
+          <option value="4">4x</option>
+        </select>
+      </div>
+
+      <div id="export-quality-row" class="hidden">
+        <label class="field-label">JPG Quality: <span id="export-quality-val">90</span></label>
+        <input type="range" id="export-quality" min="1" max="100" value="90" />
+      </div>
+
+      <label class="field-label">Filename Pattern</label>
+      <input type="text" id="export-filename-pattern" value="{page}-{board}-{scale}x" />
+      <div id="export-filename-preview" style="font-size:10px;color:#666;margin-top:-4px;margin-bottom:8px"></div>
+    </div>
+
+    <div id="export-action" class="section hidden">
+      <div id="export-progress-container" class="hidden" style="margin-bottom:8px">
+        <div style="font-size:12px;color:#ccc;margin-bottom:4px" id="export-progress-text">Exporting...</div>
+        <div style="background:#2a2a2a;border-radius:3px;height:6px;overflow:hidden">
+          <div id="export-progress-bar" style="background:#0D99FF;height:100%;width:0%;transition:width 0.3s"></div>
+        </div>
+      </div>
+      <button class="btn-primary" id="export-btn" style="width:100%">Export All</button>
+    </div>
+
+    <div id="export-status" class="status-line"></div>
   </div>
 
   <script type="module" src="/src/main.ts"></script>

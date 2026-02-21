@@ -56,19 +56,22 @@ const tabBtnBuild = document.getElementById('tab-btn-build') as HTMLButtonElemen
 const tabBtnNarratives = document.getElementById('tab-btn-narratives') as HTMLButtonElement;
 const tabBtnGenerate = document.getElementById('tab-btn-generate') as HTMLButtonElement;
 const tabBtnImages = document.getElementById('tab-btn-images') as HTMLButtonElement;
+const tabBtnExport = document.getElementById('tab-btn-export') as HTMLButtonElement;
 const tabCopy = document.getElementById('tab-copy') as HTMLDivElement;
 const tabBuild = document.getElementById('tab-build') as HTMLDivElement;
 const tabNarratives = document.getElementById('tab-narratives') as HTMLDivElement;
 const tabGenerate = document.getElementById('tab-generate') as HTMLDivElement;
 const tabImages = document.getElementById('tab-images') as HTMLDivElement;
+const tabExport = document.getElementById('tab-export') as HTMLDivElement;
 
-type TabName = 'narratives' | 'generate' | 'build' | 'copy' | 'images';
+type TabName = 'narratives' | 'generate' | 'build' | 'copy' | 'images' | 'export';
 const allTabs: { btn: HTMLButtonElement; div: HTMLDivElement; name: TabName }[] = [
   { btn: tabBtnNarratives, div: tabNarratives, name: 'narratives' },
   { btn: tabBtnGenerate, div: tabGenerate, name: 'generate' },
   { btn: tabBtnBuild, div: tabBuild, name: 'build' },
   { btn: tabBtnCopy, div: tabCopy, name: 'copy' },
   { btn: tabBtnImages, div: tabImages, name: 'images' },
+  { btn: tabBtnExport, div: tabExport, name: 'export' },
 ];
 
 function switchTab(tab: TabName) {
@@ -1851,6 +1854,305 @@ imgFillBtn.addEventListener('click', () => {
 });
 
 // ══════════════════════════════════════════════
+// EXPORT TAB
+// ══════════════════════════════════════════════
+
+const exportScanBtn = document.getElementById('export-scan-btn') as HTMLButtonElement;
+const exportScanStatus = document.getElementById('export-scan-status') as HTMLDivElement;
+const exportPagesContainer = document.getElementById('export-pages-container') as HTMLDivElement;
+const exportPagesList = document.getElementById('export-pages-list') as HTMLDivElement;
+const exportSelectAll = document.getElementById('export-select-all') as HTMLButtonElement;
+const exportDeselectAll = document.getElementById('export-deselect-all') as HTMLButtonElement;
+const exportPreviewContainer = document.getElementById('export-preview-container') as HTMLDivElement;
+const exportPreviewGrid = document.getElementById('export-preview-grid') as HTMLDivElement;
+const exportSettings = document.getElementById('export-settings') as HTMLDivElement;
+const exportFormat = document.getElementById('export-format') as HTMLSelectElement;
+const exportScaleRow = document.getElementById('export-scale-row') as HTMLDivElement;
+const exportScale = document.getElementById('export-scale') as HTMLSelectElement;
+const exportQualityRow = document.getElementById('export-quality-row') as HTMLDivElement;
+const exportQuality = document.getElementById('export-quality') as HTMLInputElement;
+const exportQualityVal = document.getElementById('export-quality-val') as HTMLSpanElement;
+const exportFilenamePattern = document.getElementById('export-filename-pattern') as HTMLInputElement;
+const exportFilenamePreview = document.getElementById('export-filename-preview') as HTMLDivElement;
+const exportAction = document.getElementById('export-action') as HTMLDivElement;
+const exportBtn = document.getElementById('export-btn') as HTMLButtonElement;
+const exportProgressContainer = document.getElementById('export-progress-container') as HTMLDivElement;
+const exportProgressText = document.getElementById('export-progress-text') as HTMLDivElement;
+const exportProgressBar = document.getElementById('export-progress-bar') as HTMLDivElement;
+const exportStatusEl = document.getElementById('export-status') as HTMLDivElement;
+
+interface ExportPage { name: string; id: string; frames: { name: string; id: string; width: number; height: number }[] }
+interface ExportSelectedBoard { pageId: string; pageName: string; frameId: string; frameName: string; width: number; height: number }
+
+let exportPages: ExportPage[] = [];
+let exportSelectedBoards: Set<string> = new Set(); // frameIds
+let exportPreviews: Map<string, string> = new Map(); // frameId -> dataUrl
+let exportExporting = false;
+let exportQueue: ExportSelectedBoard[] = [];
+let exportResults: { filename: string; bytes: Uint8Array }[] = [];
+let exportCurrentIdx = 0;
+
+function exportShowStatus(msg: string, isError = false) {
+  exportStatusEl.textContent = msg;
+  exportStatusEl.style.color = isError ? '#ff6b6b' : '#0D99FF';
+  setTimeout(() => { exportStatusEl.textContent = ''; }, 5000);
+}
+
+function exportCleanFilename(s: string): string {
+  return s.replace(/[^a-z0-9\-_.]/gi, '-').replace(/-+/g, '-').toLowerCase();
+}
+
+function exportBuildFilename(pageName: string, boardName: string): string {
+  const pattern = exportFilenamePattern.value || '{page}-{board}-{scale}x';
+  const scale = exportScale.value;
+  const fmt = exportFormat.value.toLowerCase();
+  const ext = fmt === 'jpg' ? 'jpg' : fmt;
+  const name = pattern
+    .replace('{page}', pageName)
+    .replace('{board}', boardName)
+    .replace('{scale}', scale);
+  return exportCleanFilename(name) + '.' + ext;
+}
+
+function exportUpdateFilenamePreview() {
+  const example = exportBuildFilename('my-page', 'hero-board');
+  exportFilenamePreview.textContent = `Example: ${example}`;
+}
+
+function exportGetSelectedBoards(): ExportSelectedBoard[] {
+  const boards: ExportSelectedBoard[] = [];
+  for (const page of exportPages) {
+    for (const frame of page.frames) {
+      if (exportSelectedBoards.has(frame.id)) {
+        boards.push({ pageId: page.id, pageName: page.name, frameId: frame.id, frameName: frame.name, width: frame.width, height: frame.height });
+      }
+    }
+  }
+  return boards;
+}
+
+function exportUpdateUI() {
+  const selected = exportGetSelectedBoards();
+  const hasSelection = selected.length > 0;
+  exportSettings.classList.toggle('hidden', !hasSelection);
+  exportAction.classList.toggle('hidden', !hasSelection);
+  exportBtn.textContent = `Export ${selected.length} Board${selected.length !== 1 ? 's' : ''}`;
+
+  // Request previews for selected boards
+  for (const board of selected) {
+    if (!exportPreviews.has(board.frameId)) {
+      sendMessage({ type: 'export-preview', nodeId: board.frameId });
+    }
+  }
+
+  // Show preview grid
+  if (hasSelection) {
+    exportPreviewContainer.classList.remove('hidden');
+    exportPreviewGrid.innerHTML = '';
+    for (const board of selected) {
+      const thumb = document.createElement('div');
+      thumb.className = 'export-thumb';
+      const dataUrl = exportPreviews.get(board.frameId);
+      if (dataUrl) {
+        const img = document.createElement('img');
+        img.src = dataUrl;
+        thumb.appendChild(img);
+      } else {
+        thumb.style.display = 'flex';
+        thumb.style.alignItems = 'center';
+        thumb.style.justifyContent = 'center';
+        thumb.innerHTML = '<span style="color:#666;font-size:10px">Loading…</span>';
+      }
+      const nameEl = document.createElement('div');
+      nameEl.className = 'export-thumb-name';
+      nameEl.textContent = board.frameName;
+      thumb.appendChild(nameEl);
+      exportPreviewGrid.appendChild(thumb);
+    }
+  } else {
+    exportPreviewContainer.classList.add('hidden');
+  }
+
+  exportUpdateFilenamePreview();
+}
+
+function exportRenderPages() {
+  exportPagesList.innerHTML = '';
+  if (exportPages.length === 0) {
+    exportPagesList.innerHTML = '<div style="font-size:11px;color:#666">No pages found</div>';
+    return;
+  }
+  exportPagesContainer.classList.remove('hidden');
+
+  for (const page of exportPages) {
+    const group = document.createElement('div');
+    group.className = 'export-page-group';
+
+    const header = document.createElement('div');
+    header.className = 'export-page-header';
+    const toggle = document.createElement('span');
+    toggle.textContent = '▼';
+    toggle.style.cssText = 'color:#666;font-size:10px;width:12px;text-align:center';
+    const pageName = document.createElement('span');
+    pageName.style.fontWeight = '600';
+    pageName.textContent = page.name;
+    const count = document.createElement('span');
+    count.style.cssText = 'color:#666;font-size:11px';
+    count.textContent = `(${page.frames.length} frames)`;
+    header.appendChild(toggle);
+    header.appendChild(pageName);
+    header.appendChild(count);
+
+    const frameList = document.createElement('div');
+    frameList.className = 'export-frame-list';
+
+    for (const frame of page.frames) {
+      const item = document.createElement('div');
+      item.className = 'export-frame-item';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = exportSelectedBoards.has(frame.id);
+      cb.addEventListener('change', () => {
+        if (cb.checked) exportSelectedBoards.add(frame.id);
+        else exportSelectedBoards.delete(frame.id);
+        exportUpdateUI();
+      });
+      const label = document.createElement('span');
+      label.textContent = frame.name;
+      const dims = document.createElement('span');
+      dims.className = 'export-frame-dims';
+      dims.textContent = `${frame.width}×${frame.height}`;
+      item.appendChild(cb);
+      item.appendChild(label);
+      item.appendChild(dims);
+      frameList.appendChild(item);
+    }
+
+    header.addEventListener('click', () => {
+      const hidden = frameList.style.display === 'none';
+      frameList.style.display = hidden ? '' : 'none';
+      toggle.textContent = hidden ? '▼' : '▶';
+    });
+
+    group.appendChild(header);
+    group.appendChild(frameList);
+    exportPagesList.appendChild(group);
+  }
+}
+
+exportScanBtn.addEventListener('click', () => {
+  exportScanStatus.textContent = 'Scanning…';
+  sendMessage({ type: 'scan-pages' });
+});
+
+exportSelectAll.addEventListener('click', () => {
+  for (const page of exportPages) {
+    for (const frame of page.frames) exportSelectedBoards.add(frame.id);
+  }
+  exportRenderPages();
+  exportUpdateUI();
+});
+
+exportDeselectAll.addEventListener('click', () => {
+  exportSelectedBoards.clear();
+  exportRenderPages();
+  exportUpdateUI();
+});
+
+exportFormat.addEventListener('change', () => {
+  const fmt = exportFormat.value;
+  exportScaleRow.style.display = (fmt === 'PNG' || fmt === 'JPG') ? '' : 'none';
+  exportQualityRow.classList.toggle('hidden', fmt !== 'JPG');
+  exportUpdateFilenamePreview();
+});
+
+exportScale.addEventListener('change', exportUpdateFilenamePreview);
+exportFilenamePattern.addEventListener('input', exportUpdateFilenamePreview);
+exportQuality.addEventListener('input', () => {
+  exportQualityVal.textContent = exportQuality.value;
+});
+
+function exportDownloadBlob(filename: string, bytes: Uint8Array, mimeType: string) {
+  const blob = new Blob([bytes], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function exportGetMime(): string {
+  const fmt = exportFormat.value;
+  if (fmt === 'JPG') return 'image/jpeg';
+  if (fmt === 'PNG') return 'image/png';
+  if (fmt === 'SVG') return 'image/svg+xml';
+  if (fmt === 'PDF') return 'application/pdf';
+  return 'application/octet-stream';
+}
+
+exportBtn.addEventListener('click', () => {
+  const boards = exportGetSelectedBoards();
+  if (boards.length === 0) { exportShowStatus('No boards selected', true); return; }
+  exportExporting = true;
+  exportQueue = boards;
+  exportResults = [];
+  exportCurrentIdx = 0;
+  exportBtn.disabled = true;
+  exportProgressContainer.classList.remove('hidden');
+  exportNextBoard();
+});
+
+function exportNextBoard() {
+  if (exportCurrentIdx >= exportQueue.length) {
+    exportFinish();
+    return;
+  }
+  const board = exportQueue[exportCurrentIdx];
+  const scale = parseInt(exportScale.value) || 1;
+  const filename = exportBuildFilename(board.pageName, board.frameName);
+  exportProgressText.textContent = `Exporting ${exportCurrentIdx + 1}/${exportQueue.length}…`;
+  exportProgressBar.style.width = `${((exportCurrentIdx) / exportQueue.length) * 100}%`;
+
+  sendMessage({
+    type: 'export-board',
+    nodeId: board.frameId,
+    format: exportFormat.value,
+    scale,
+    filename,
+  });
+}
+
+function exportFinish() {
+  exportProgressBar.style.width = '100%';
+  exportProgressText.textContent = 'Done!';
+  exportExporting = false;
+  exportBtn.disabled = false;
+
+  const mime = exportGetMime();
+
+  if (exportResults.length === 1) {
+    exportDownloadBlob(exportResults[0].filename, exportResults[0].bytes, mime);
+    exportShowStatus('✅ Exported 1 board');
+  } else {
+    // Download individually with delays
+    let i = 0;
+    function downloadNext() {
+      if (i >= exportResults.length) {
+        exportShowStatus(`✅ Exported ${exportResults.length} boards`);
+        return;
+      }
+      exportDownloadBlob(exportResults[i].filename, exportResults[i].bytes, mime);
+      i++;
+      setTimeout(downloadNext, 150);
+    }
+    downloadNext();
+  }
+
+  setTimeout(() => {
+    exportProgressContainer.classList.add('hidden');
+  }, 2000);
+}
+
+// ══════════════════════════════════════════════
 // SHARED MESSAGE HANDLER
 // ══════════════════════════════════════════════
 window.addEventListener('message', (event) => {
@@ -1939,6 +2241,28 @@ window.addEventListener('message', (event) => {
 
   if (msg.type === 'theme') {
     document.body.setAttribute('data-theme', msg.data);
+  }
+
+  // Export tab messages
+  if (msg.type === 'scan-pages-result') {
+    exportPages = msg.data.pages || [];
+    exportSelectedBoards.clear();
+    exportPreviews.clear();
+    exportScanStatus.textContent = `Found ${exportPages.length} page(s), ${exportPages.reduce((s: number, p: ExportPage) => s + p.frames.length, 0)} frame(s)`;
+    exportRenderPages();
+    exportUpdateUI();
+  }
+
+  if (msg.type === 'export-preview-result') {
+    exportPreviews.set(msg.data.nodeId, msg.data.dataUrl);
+    exportUpdateUI();
+  }
+
+  if (msg.type === 'export-board-result') {
+    const bytes = new Uint8Array(msg.data.bytes);
+    exportResults.push({ filename: msg.data.filename, bytes });
+    exportCurrentIdx++;
+    exportNextBoard();
   }
 });
 
