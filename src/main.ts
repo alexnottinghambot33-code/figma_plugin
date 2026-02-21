@@ -115,6 +115,8 @@ collapseToggle.addEventListener('click', () => {
     el = el.nextElementSibling as HTMLElement | null;
   }
   collapseToggle.textContent = pluginCollapsed ? '▶ Ad Creator' : 'Ad Creator';
+  // Resize the Figma plugin window
+  sendMessage({ type: 'resize-ui', width: 380, height: pluginCollapsed ? 36 : 750 });
 });
 
 const settingsBtn = document.getElementById('settings-btn') as HTMLButtonElement;

@@ -288,6 +288,11 @@ figma.ui.onmessage = async (message: any) => {
     return;
   }
 
+  if (message.type === "resize-ui") {
+    figma.ui.resize(message.width || 380, message.height || 750);
+    return;
+  }
+
   if (message.type === "scan-frame") {
     const selection = figma.currentPage.selection;
     if (!selection || selection.length === 0) {
