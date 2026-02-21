@@ -144,20 +144,17 @@ async function createBoardWithZones(
         zone.zoneType === "cta" ? 18 :
         zone.zoneType === "legal" ? 10 : 14;
 
-      const text = figma.createText();
-      board.appendChild(text);
       await figma.loadFontAsync({ family: "Inter", style: "Regular" });
+      const text = figma.createText();
       text.name = layerName;
       text.characters = `#${zone.label}`;
-      text.x = margin;
-      text.y = yOffset;
       text.resize(innerW, h);
       try {
-        const len = text.characters.length;
-        if (len > 0) {
-          text.setRangeFontSize(0, len, fontSize);
-        }
+        text.setRangeFontSize(0, text.characters.length, fontSize);
       } catch (_) {}
+      board.appendChild(text);
+      text.x = margin;
+      text.y = yOffset;
       yOffset += h + 16;
       zoneCount++;
     } else {
@@ -171,6 +168,9 @@ async function createBoardWithZones(
       else if (zone.zoneType === "divider" || zone.zoneType === "line") { rw = innerW; rh = 2; }
       else if (zone.zoneType === "shape") { rw = 100; rh = 100; }
 
+      rect.resize(rw, rh);
+      rect.fills = [{ type: 'SOLID', color: hexToRgb("#E0E0E0") }];
+      board.appendChild(rect);
       if (zone.zoneType === "background") {
         rect.x = 0;
         rect.y = 0;
@@ -179,9 +179,6 @@ async function createBoardWithZones(
         rect.y = yOffset;
         yOffset += rh + 16;
       }
-      board.appendChild(rect);
-      rect.resize(rw, rh);
-      rect.fills = [{ type: 'SOLID', color: hexToRgb("#E0E0E0") }];
       zoneCount++;
     }
   }
@@ -198,6 +195,7 @@ async function buildTemplate(data: {
   target?: "current" | "new";
 }) {
   const { name, width, height, boardCount, zones, target } = data;
+  console.log('[Ad Creator] buildTemplate', { name, width, height, boardCount, zoneCount: zones.length, target });
 
   if (target === "new") {
     try {
