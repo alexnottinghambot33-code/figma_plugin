@@ -752,13 +752,15 @@ applyVariantBtn.addEventListener('click', () => {
   const zones = remapZones(getCurrentVariantZones());
   if (Object.keys(zones).length === 0) { showStatus('No zones to apply', true); return; }
 
+  const mappedZones = mapZonesToDetected(zones);
+
   if (allBoardZones.length <= 1) {
-    sendMessage({ type: 'apply-variant', data: { zones: mapZonesToDetected(zones) } });
+    sendMessage({ type: 'apply-variant', data: { zones: mappedZones } });
     return;
   }
 
   const boardAssignments: Record<number, Record<string, string>> = {};
-  for (const [zone, text] of Object.entries(zones)) {
+  for (const [zone, text] of Object.entries(mappedZones)) {
     let boardIdx: number;
     const mapped = zoneBoardMap[normalizeKey(zone)];
     if (mapped !== undefined) {
@@ -2217,7 +2219,8 @@ window.addEventListener('message', (event) => {
 
   if (msg.type === 'apply-result') {
     if (msg.data.error) { showStatus(msg.data.error, true); return; }
-    showStatus(`✅ Applied ${msg.data.applied}/${msg.data.total} zones`);
+    const errSuffix = msg.data.errors ? ` (⚠ ${msg.data.errors.length} failed: ${msg.data.errors[0]})` : '';
+    showStatus(`✅ Applied ${msg.data.applied}/${msg.data.total} zones${errSuffix}`, msg.data.errors?.length > 0);
   }
 
   if (msg.type === 'apply-all-result') {
@@ -2239,6 +2242,12 @@ window.addEventListener('message', (event) => {
   if (msg.type === 'fill-image-result') {
     if (msg.data.error) { imgShowStatus(msg.data.error, true); return; }
     imgShowStatus('✅ Image placed');
+  }
+
+  if (msg.type === 'plugin-error') {
+    const errMsg = msg.data?.error || 'Unknown plugin error';
+    console.error('[Ad Creator plugin error]', errMsg);
+    showStatus(`❌ Plugin error: ${errMsg}`, true);
   }
 
   if (msg.type === 'theme') {

@@ -65,6 +65,55 @@ function hexToRgb(hex: string): RGB {
   };
 }
 
+async function loadAllFonts(textNode: TextNode): Promise<{ fontName: FontName; fontSize: number }> {
+  let fontName: FontName = { family: "Inter", style: "Regular" };
+  let fontSize = 14;
+
+  const len = textNode.characters.length;
+  if (len === 0) {
+    // Empty node — try node-level fontName property
+    try {
+      const nodeFontName = textNode.fontName;
+      if (nodeFontName !== figma.mixed) {
+        fontName = nodeFontName;
+        await figma.loadFontAsync(fontName);
+        return { fontName, fontSize };
+      }
+    } catch (_) {}
+    await figma.loadFontAsync(fontName);
+    return { fontName, fontSize };
+  }
+
+  // Load ALL unique fonts used in the text node (required by Figma before setting characters)
+  const seen = new Set<string>();
+  for (let i = 0; i < len; i++) {
+    try {
+      const f = textNode.getRangeFontName(i, i + 1);
+      if (f !== figma.mixed) {
+        const key = `${(f as FontName).family}::${(f as FontName).style}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          await figma.loadFontAsync(f as FontName);
+          if (i === 0) fontName = f as FontName; // Use first char's font as default
+        }
+      }
+    } catch (_) {}
+  }
+
+  // Get font size from first character
+  try {
+    const s = textNode.getRangeFontSize(0, 1);
+    if (s !== figma.mixed) fontSize = s as number;
+  } catch (_) {}
+
+  // Fallback: ensure at least Inter is loaded
+  if (seen.size === 0) {
+    await figma.loadFontAsync(fontName);
+  }
+
+  return { fontName, fontSize };
+}
+
 async function setTextInShape(node: SceneNode, zoneName: string, text: string): Promise<boolean> {
   let found = false;
   const targetNorm = normalizeZoneName(zoneName);
@@ -74,17 +123,7 @@ async function setTextInShape(node: SceneNode, zoneName: string, text: string): 
     if (shapeName === targetNorm && n.type === "TEXT") {
       const textNode = n as TextNode;
 
-      // Save existing style from first character
-      let fontSize = 14;
-      let fontName: FontName = { family: "Inter", style: "Regular" };
-      try {
-        const existingFont = textNode.getRangeFontName(0, 1);
-        if (existingFont !== figma.mixed) fontName = existingFont;
-        const existingSize = textNode.getRangeFontSize(0, 1);
-        if (existingSize !== figma.mixed) fontSize = existingSize;
-      } catch (_) {}
-
-      await figma.loadFontAsync(fontName);
+      const { fontName, fontSize } = await loadAllFonts(textNode);
       textNode.characters = text;
 
       if (text.length > 0) {
@@ -323,12 +362,17 @@ figma.ui.onmessage = async (message: any) => {
       return;
     }
     let applied = 0;
+    const errors: string[] = [];
     for (const [zone, text] of Object.entries(zones)) {
-      if (await setTextInShape(frame, zone, text)) applied++;
+      try {
+        if (await setTextInShape(frame, zone, text)) applied++;
+      } catch (e: any) {
+        errors.push(`#${zone}: ${e.message || e}`);
+      }
     }
     figma.ui.postMessage({
       type: "apply-result",
-      data: { applied, total: Object.keys(zones).length },
+      data: { applied, total: Object.keys(zones).length, errors: errors.length > 0 ? errors : undefined },
     });
   }
 
@@ -378,7 +422,11 @@ figma.ui.onmessage = async (message: any) => {
       const frame = frames[boardIdx];
       let applied = 0;
       for (const [zone, text] of Object.entries(zones)) {
-        if (await setTextInShape(frame, zone, text)) applied++;
+        try {
+          if (await setTextInShape(frame, zone, text)) applied++;
+        } catch (e: any) {
+          console.error(`[Ad Creator] zone #${zone} on board ${boardIdx}: ${e.message}`);
+        }
       }
       if (applied > 0) boardsUpdated++;
       totalApplied += applied;
