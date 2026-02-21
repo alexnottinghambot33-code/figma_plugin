@@ -536,12 +536,13 @@ function renderZonePreview() {
   const boardCount = allBoardZones.length;
 
   for (const [zone, text] of Object.entries(zones)) {
-    const foundOnBoard = allBoardZones.findIndex(b =>
-      b.zones.some(z => normalizeKey(z.name) === normalizeKey(zone))
-    );
-    const icon = foundOnBoard >= 0 ? '✅' : '⬜';
+    const matchingBoards = allBoardZones
+      .map((b, i) => ({ idx: i, match: b.zones.some(z => normalizeKey(z.name) === normalizeKey(zone)) }))
+      .filter(b => b.match);
+    const icon = matchingBoards.length > 0 ? '✅' : '⬜';
+    const boardHint = matchingBoards.length > 1 ? ` (×${matchingBoards.length})` : '';
     const truncated = text.length > 35 ? text.slice(0, 35) + '…' : text;
-    const label = `#${esc(zone)}`;
+    const label = `#${esc(zone)}${boardHint}`;
 
     const row = document.createElement('div');
     row.className = 'zone-row';
@@ -761,18 +762,27 @@ applyVariantBtn.addEventListener('click', () => {
 
   const boardAssignments: Record<number, Record<string, string>> = {};
   for (const [zone, text] of Object.entries(mappedZones)) {
-    let boardIdx: number;
-    const mapped = zoneBoardMap[normalizeKey(zone)];
-    if (mapped !== undefined) {
-      boardIdx = mapped;
+    const manualBoard = zoneBoardMap[normalizeKey(zone)];
+    if (manualBoard !== undefined) {
+      // Manually pinned to a specific board
+      if (!boardAssignments[manualBoard]) boardAssignments[manualBoard] = {};
+      boardAssignments[manualBoard][zone] = text;
     } else {
-      const found = allBoardZones.findIndex(b =>
-        b.zones.some(z => normalizeKey(z.name) === normalizeKey(zone))
-      );
-      boardIdx = found >= 0 ? found : 0;
+      // Auto: populate on ALL boards that have this zone
+      let placed = false;
+      allBoardZones.forEach((b, i) => {
+        if (b.zones.some(z => normalizeKey(z.name) === normalizeKey(zone))) {
+          if (!boardAssignments[i]) boardAssignments[i] = {};
+          boardAssignments[i][zone] = text;
+          placed = true;
+        }
+      });
+      // Fallback: if no board has this zone, send to board 0 anyway
+      if (!placed) {
+        if (!boardAssignments[0]) boardAssignments[0] = {};
+        boardAssignments[0][zone] = text;
+      }
     }
-    if (!boardAssignments[boardIdx]) boardAssignments[boardIdx] = {};
-    boardAssignments[boardIdx][zone] = text;
   }
 
   sendMessage({ type: 'apply-multi-board', data: { boardAssignments } });
