@@ -10,7 +10,7 @@ const pluginCtx = await esbuild.context({
   bundle: true,
   outfile: 'dist/plugin.js',
   format: 'iife',
-  target: 'es2020',
+  target: 'es6',
   platform: 'neutral',
 });
 
@@ -20,7 +20,7 @@ const uiCtx = await esbuild.context({
   bundle: true,
   outfile: 'dist/main.js',
   format: 'iife',
-  target: 'es2020',
+  target: 'es2017',
   platform: 'browser',
 });
 
