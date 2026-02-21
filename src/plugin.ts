@@ -272,6 +272,7 @@ function getAllFrames(): SceneNode[] {
 }
 
 figma.ui.onmessage = async (message: any) => {
+  try {
   if (!message || !message.type) return;
 
   // Storage operations
@@ -280,7 +281,7 @@ figma.ui.onmessage = async (message: any) => {
     return;
   }
   if (message.type === "storage-remove") {
-    await figma.clientStorage.deleteAsync(message.key);
+    await figma.clientStorage.setAsync(message.key, undefined);
     return;
   }
   if (message.type === "storage-get-all") {
@@ -475,6 +476,10 @@ figma.ui.onmessage = async (message: any) => {
     } catch (e: any) {
       figma.ui.postMessage({ type: "fill-image-result", data: { error: e.message || String(e) } });
     }
+  }
+  } catch (e: any) {
+    console.error('[Ad Creator plugin error]', e.message, e.stack);
+    figma.ui.postMessage({ type: 'plugin-error', data: { error: e.message } });
   }
 };
 
