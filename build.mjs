@@ -35,7 +35,13 @@ async function buildAll() {
   // Remove the script tag that loads src/main.ts
   html = html.replace(/<script[^>]*src="[^"]*main\.ts"[^>]*><\/script>/i, '');
   // Inject bundled JS before </body>
-  html = html.replace('</body>', `<script>\n${js}\n</script>\n</body>`);
+  html = html.replace('</body>', `<script>
+try {
+${js}
+} catch(e) {
+  document.body.innerHTML = '<pre style="color:red;padding:12px;font-size:11px">INIT ERROR: ' + e.message + '\\n' + e.stack + '</pre>';
+}
+</script>\n</body>`);
 
   fs.mkdirSync('dist', { recursive: true });
   fs.writeFileSync('dist/ui.html', html);
