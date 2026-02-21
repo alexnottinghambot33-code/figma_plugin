@@ -148,8 +148,8 @@ async function createBoardWithZones(
       await figma.loadFontAsync({ family: "Inter", style: "Regular" });
       text.name = layerName;
       text.characters = `#${zone.label}`;
-      text.x = board.x + margin;
-      text.y = board.y + yOffset;
+      text.x = margin;
+      text.y = yOffset;
       text.resize(innerW, h);
       try {
         const len = text.characters.length;
@@ -172,11 +172,11 @@ async function createBoardWithZones(
       else if (zone.zoneType === "shape") { rw = 100; rh = 100; }
 
       if (zone.zoneType === "background") {
-        rect.x = board.x;
-        rect.y = board.y;
+        rect.x = 0;
+        rect.y = 0;
       } else {
-        rect.x = board.x + margin;
-        rect.y = board.y + yOffset;
+        rect.x = margin;
+        rect.y = yOffset;
         yOffset += rh + 16;
       }
       rect.resize(rw, rh);
@@ -224,15 +224,12 @@ async function buildTemplate(data: {
     totalZones += zoneCount;
   }
 
-  // In Figma, create components from the frames
   let componentsCreated = 0;
-  for (const board of createdBoards) {
-    try {
-      board.toComponent();
-      componentsCreated++;
-    } catch (_) {
-      // toComponent might not be available in all contexts
-    }
+
+  // Select and zoom to created boards
+  if (createdBoards.length > 0) {
+    figma.currentPage.selection = createdBoards;
+    figma.viewport.scrollAndZoomIntoView(createdBoards);
   }
 
   figma.ui.postMessage({
