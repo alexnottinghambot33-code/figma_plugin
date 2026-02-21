@@ -1280,7 +1280,7 @@ interface NarEditComp { id: string; label: string; zoneType: string; required: b
 let narEditComps: NarEditComp[] = [];
 let narEditingId: string | null = null; // null = new
 
-function narUuid(): string { return crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36); }
+function narUuid(): string { try { return crypto.randomUUID(); } catch { return Math.random().toString(36).slice(2) + Date.now().toString(36); } }
 
 function narShowStatus(msg: string, isError = false) {
   narStatusEl.textContent = msg;
