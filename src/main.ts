@@ -1,6 +1,54 @@
 import { parseCopyMarkdown, type CopyFile, type CopySection } from './copy-parser';
 
 // ══════════════════════════════════════════════
+// STORAGE LAYER (Figma blocks localStorage in data: URLs)
+// Uses in-memory cache + syncs to figma.clientStorage via messages
+// ══════════════════════════════════════════════
+const _storageCache: Record<string, string | null> = {};
+let _storageReady = false;
+const _storageReadyCallbacks: (() => void)[] = [];
+
+const storage = {
+  getItem(key: string): string | null {
+    return _storageCache[key] ?? null;
+  },
+  setItem(key: string, value: string): void {
+    _storageCache[key] = value;
+    parent.postMessage({ pluginMessage: { type: 'storage-set', key, value } }, '*');
+  },
+  removeItem(key: string): void {
+    delete _storageCache[key];
+    parent.postMessage({ pluginMessage: { type: 'storage-remove', key } }, '*');
+  }
+};
+
+// Request all stored data on init (plugin.ts also sends on startup)
+parent.postMessage({ pluginMessage: { type: 'storage-get-all' } }, '*');
+
+// Called after storage data arrives from plugin
+function initFromStorage() {
+  // Settings
+  settingsSaveFilename.value = storage.getItem(SAVE_FILENAME_KEY) || 'generated-copy.md';
+  const al = storage.getItem('settings-autoload') === 'true';
+  settingsAutoload.checked = al;
+
+  // Restore copy tab state
+  const sn = storage.getItem('copy-narrative');
+  if (sn) narrativeSelect.value = sn;
+  const st = storage.getItem('copy-variants-text');
+  const sf = storage.getItem('copy-variants-filename');
+  if (st && sf) processContent(st, sf);
+  const sv = storage.getItem('copy-variants-template');
+  if (sv) templateType.value = sv;
+
+  // Refresh all lists that read from storage
+  narRenderList();
+  tbRenderSaved();
+  genRenderSaved();
+  genRefreshNarratives();
+}
+
+// ══════════════════════════════════════════════
 // TAB SWITCHING
 // ══════════════════════════════════════════════
 const tabBtnCopy = document.getElementById('tab-btn-copy') as HTMLButtonElement;
@@ -83,9 +131,9 @@ const settingsSaveFilename = document.getElementById('settings-save-filename') a
 
 // ── Default save filename ──
 const SAVE_FILENAME_KEY = 'settings-save-filename';
-settingsSaveFilename.value = localStorage.getItem(SAVE_FILENAME_KEY) || 'generated-copy.md';
+// Value set in initFromStorage()
 settingsSaveFilename.addEventListener('input', () => {
-  localStorage.setItem(SAVE_FILENAME_KEY, settingsSaveFilename.value);
+  storage.setItem(SAVE_FILENAME_KEY, settingsSaveFilename.value);
 });
 
 function getDefaultFilename(): string {
@@ -109,9 +157,9 @@ function settingsShowStatus(msg: string, isError = false) {
 
 function settingsUpdateStats() {
   let narCount = 0, tmplCount = 0, copyTmplCount = 0;
-  try { narCount = JSON.parse(localStorage.getItem('narrative-builder-narratives') || '[]').length; } catch {}
-  try { tmplCount = JSON.parse(localStorage.getItem('template-builder-templates') || '[]').length; } catch {}
-  try { copyTmplCount = JSON.parse(localStorage.getItem('gen-copy-templates') || '[]').length; } catch {}
+  try { narCount = JSON.parse(storage.getItem('narrative-builder-narratives') || '[]').length; } catch {}
+  try { tmplCount = JSON.parse(storage.getItem('template-builder-templates') || '[]').length; } catch {}
+  try { copyTmplCount = JSON.parse(storage.getItem('gen-copy-templates') || '[]').length; } catch {}
   settingsStats.textContent = `${narCount} narrative(s), ${tmplCount} board template(s), ${copyTmplCount} copy template(s)`;
   settingsInfo.style.display = (narCount > 0 || tmplCount > 0 || copyTmplCount > 0) ? 'block' : 'none';
 }
@@ -119,7 +167,7 @@ function settingsUpdateStats() {
 function settingsExportData(): Record<string, any> {
   const data: Record<string, any> = { _version: 1, _exportedAt: new Date().toISOString() };
   for (const key of SETTINGS_KEYS) {
-    const val = localStorage.getItem(key);
+    const val = storage.getItem(key);
     if (val !== null) {
       try { data[key] = JSON.parse(val); } catch { data[key] = val; }
     }
@@ -131,7 +179,7 @@ function settingsImportData(data: Record<string, any>) {
   for (const key of SETTINGS_KEYS) {
     if (key in data) {
       const val = data[key];
-      localStorage.setItem(key, typeof val === 'string' ? val : JSON.stringify(val));
+      storage.setItem(key, typeof val === 'string' ? val : JSON.stringify(val));
     }
   }
 }
@@ -204,10 +252,9 @@ settingsFileInput.addEventListener('change', () => {
 });
 
 // Autoload checkbox
-const autoloadEnabled = localStorage.getItem('settings-autoload') === 'true';
-settingsAutoload.checked = autoloadEnabled;
+// autoload set in initFromStorage()
 settingsAutoload.addEventListener('change', () => {
-  localStorage.setItem('settings-autoload', String(settingsAutoload.checked));
+  storage.setItem('settings-autoload', String(settingsAutoload.checked));
 });
 
 // ══════════════════════════════════════════════
@@ -280,10 +327,10 @@ interface UserNarrative {
   createdAt: string; updatedAt: string;
 }
 function loadUserNarratives(): UserNarrative[] {
-  try { return JSON.parse(localStorage.getItem(NAR_STORAGE_KEY) || '[]'); } catch { return []; }
+  try { return JSON.parse(storage.getItem(NAR_STORAGE_KEY) || '[]'); } catch { return []; }
 }
 function saveUserNarratives(narrs: UserNarrative[]) {
-  localStorage.setItem(NAR_STORAGE_KEY, JSON.stringify(narrs));
+  storage.setItem(NAR_STORAGE_KEY, JSON.stringify(narrs));
 }
 
 function refreshAllNarrativeDropdowns() {
@@ -554,8 +601,8 @@ function processContent(text: string, filename: string) {
   }
   selectedSectionIndex = 0;
   selectedVariantIndex = 0;
-  localStorage.setItem('copy-variants-text', text);
-  localStorage.setItem('copy-variants-filename', filename);
+  storage.setItem('copy-variants-text', text);
+  storage.setItem('copy-variants-filename', filename);
   renderTree();
   renderSelectors();
   sendMessage({ type: 'scan-all-frames' }); // refresh board zones for matching
@@ -622,7 +669,7 @@ templateType.addEventListener('change', () => {
   const val = templateType.value;
   if (val && COPY_TEMPLATES[val]) {
     textarea.value = COPY_TEMPLATES[val];
-    localStorage.setItem('copy-variants-template', val);
+    storage.setItem('copy-variants-template', val);
     processContent(textarea.value, `${val}-template.md`);
   }
 });
@@ -750,25 +797,12 @@ narrativeSelect.addEventListener('change', () => {
         .join(' · ');
     }
   }
-  localStorage.setItem('copy-narrative', val);
+  storage.setItem('copy-narrative', val);
   renderTree();
   renderZonePreview();
 });
 
-const savedNarrative = localStorage.getItem('copy-narrative');
-if (savedNarrative && savedNarrative !== '') {
-  narrativeSelect.value = savedNarrative;
-  narrativeSelect.dispatchEvent(new Event('change'));
-}
-
-const savedText = localStorage.getItem('copy-variants-text');
-const savedFilename = localStorage.getItem('copy-variants-filename');
-if (savedText) {
-  textarea.value = savedText;
-  processContent(savedText, savedFilename || 'restored.md');
-}
-const savedTemplate = localStorage.getItem('copy-variants-template');
-if (savedTemplate) templateType.value = savedTemplate;
+// Copy state restored in initFromStorage()
 
 setTimeout(() => sendMessage({ type: 'scan-all-frames' }), 500);
 
@@ -1114,12 +1148,12 @@ tbBuildNewBtn.addEventListener("click", () => {
 const TB_STORAGE_KEY = "template-builder-templates";
 
 function tbLoadTemplates(): TBSavedTemplate[] {
-  try { return JSON.parse(localStorage.getItem(TB_STORAGE_KEY) || "[]"); }
+  try { return JSON.parse(storage.getItem(TB_STORAGE_KEY) || "[]"); }
   catch { return []; }
 }
 
 function tbSaveTemplates(t: TBSavedTemplate[]) {
-  localStorage.setItem(TB_STORAGE_KEY, JSON.stringify(t));
+  storage.setItem(TB_STORAGE_KEY, JSON.stringify(t));
 }
 
 let tbSavedVisible = true;
@@ -1483,11 +1517,11 @@ interface GenCopyTemplate {
 }
 
 function genLoadCopyTemplates(): GenCopyTemplate[] {
-  try { return JSON.parse(localStorage.getItem(GEN_COPY_TEMPLATES_KEY) || '[]'); } catch { return []; }
+  try { return JSON.parse(storage.getItem(GEN_COPY_TEMPLATES_KEY) || '[]'); } catch { return []; }
 }
 
 function genSaveCopyTemplates(templates: GenCopyTemplate[]) {
-  localStorage.setItem(GEN_COPY_TEMPLATES_KEY, JSON.stringify(templates));
+  storage.setItem(GEN_COPY_TEMPLATES_KEY, JSON.stringify(templates));
 }
 
 let genSavedVisible = true;
@@ -1822,6 +1856,18 @@ imgFillBtn.addEventListener('click', () => {
 window.addEventListener('message', (event) => {
   const msg = event.data?.pluginMessage;
   if (!msg || !msg.type) return;
+
+  // Storage init response
+  if (msg.type === 'storage-get-all-result') {
+    const data = msg.data as Record<string, string>;
+    for (const [k, v] of Object.entries(data)) {
+      _storageCache[k] = v;
+    }
+    _storageReady = true;
+    // Re-init anything that depends on stored data
+    try { initFromStorage(); } catch(e) { console.error('initFromStorage error:', e); }
+    return;
+  }
 
   // Copy tab messages
   if (msg.type === 'scan-result') {

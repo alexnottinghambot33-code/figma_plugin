@@ -3,6 +3,35 @@
 figma.showUI(__html__, { width: 380, height: 750 });
 
 // ══════════════════════════════════════════════
+// CLIENT STORAGE (replaces localStorage for Figma)
+// ══════════════════════════════════════════════
+const STORAGE_KEYS = [
+  'narrative-builder-narratives',
+  'template-builder-templates',
+  'gen-copy-templates',
+  'copy-variants-text',
+  'copy-variants-filename',
+  'copy-variants-template',
+  'copy-narrative',
+  'settings-save-filename',
+  'settings-autoload',
+];
+
+async function sendAllStorageToUI() {
+  const data: Record<string, string> = {};
+  for (const key of STORAGE_KEYS) {
+    const val = await figma.clientStorage.getAsync(key);
+    if (val !== undefined && val !== null) {
+      data[key] = typeof val === 'string' ? val : JSON.stringify(val);
+    }
+  }
+  figma.ui.postMessage({ type: 'storage-get-all-result', data });
+}
+
+// Send storage data to UI on startup
+sendAllStorageToUI();
+
+// ══════════════════════════════════════════════
 // SHARED UTILITIES
 // ══════════════════════════════════════════════
 
@@ -244,6 +273,20 @@ function getAllFrames(): SceneNode[] {
 
 figma.ui.onmessage = async (message: any) => {
   if (!message || !message.type) return;
+
+  // Storage operations
+  if (message.type === "storage-set") {
+    await figma.clientStorage.setAsync(message.key, message.value);
+    return;
+  }
+  if (message.type === "storage-remove") {
+    await figma.clientStorage.deleteAsync(message.key);
+    return;
+  }
+  if (message.type === "storage-get-all") {
+    await sendAllStorageToUI();
+    return;
+  }
 
   if (message.type === "scan-frame") {
     const selection = figma.currentPage.selection;
