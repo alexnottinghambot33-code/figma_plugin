@@ -406,7 +406,8 @@ const sectionSelect = document.getElementById('section-select') as HTMLSelectEle
 const variantSelect = document.getElementById('variant-select') as HTMLSelectElement;
 const zonePreview = document.getElementById('zone-preview') as HTMLDivElement;
 const applyVariantBtn = document.getElementById('apply-variant') as HTMLButtonElement;
-const applyAllBtn = document.getElementById('apply-all') as HTMLButtonElement;
+const applyScopeSelect = document.getElementById('apply-scope') as HTMLSelectElement;
+const useSectionHeaderBtn = document.getElementById('use-section-header') as HTMLButtonElement;
 const statusEl = document.getElementById('status') as HTMLDivElement;
 const frameInfo = document.getElementById('frame-info') as HTMLDivElement;
 const variantControls = document.getElementById('variant-controls') as HTMLDivElement;
@@ -754,17 +755,24 @@ applyVariantBtn.addEventListener('click', () => {
   if (Object.keys(zones).length === 0) { showStatus('No zones to apply', true); return; }
 
   const mappedZones = mapZonesToDetected(zones);
+  const scope = applyScopeSelect.value; // 'all' or 'selected'
 
-  if (allBoardZones.length <= 1) {
+  if (allBoardZones.length <= 1 && scope === 'all') {
     sendMessage({ type: 'apply-variant', data: { zones: mappedZones } });
     return;
   }
 
+  if (scope === 'selected') {
+    // Apply only to the currently selected frame(s) in Figma
+    sendMessage({ type: 'apply-variant', data: { zones: mappedZones } });
+    return;
+  }
+
+  // scope === 'all': apply to all matching boards on the page
   const boardAssignments: Record<number, Record<string, string>> = {};
   for (const [zone, text] of Object.entries(mappedZones)) {
     const manualBoard = zoneBoardMap[normalizeKey(zone)];
     if (manualBoard !== undefined) {
-      // Manually pinned to a specific board
       if (!boardAssignments[manualBoard]) boardAssignments[manualBoard] = {};
       boardAssignments[manualBoard][zone] = text;
     } else {
@@ -777,7 +785,6 @@ applyVariantBtn.addEventListener('click', () => {
           placed = true;
         }
       });
-      // Fallback: if no board has this zone, send to board 0 anyway
       if (!placed) {
         if (!boardAssignments[0]) boardAssignments[0] = {};
         boardAssignments[0][zone] = text;
@@ -788,11 +795,21 @@ applyVariantBtn.addEventListener('click', () => {
   sendMessage({ type: 'apply-multi-board', data: { boardAssignments } });
 });
 
-applyAllBtn.addEventListener('click', () => {
-  const variants = getAllVariants().map(v => ({ zones: remapZones(v.zones) }));
-  if (variants.length === 0) { showStatus('No variants to apply', true); return; }
-  sendMessage({ type: 'apply-all-sequential', data: { variants } });
-  showStatus('Applying to all boards…');
+// Section header → first copy field
+useSectionHeaderBtn.addEventListener('click', () => {
+  const section = getCurrentSection();
+  if (!section) { showStatus('No section selected', true); return; }
+  const option = section.options[selectedVariantIndex];
+  if (!option) { showStatus('No variant selected', true); return; }
+
+  const keys = Object.keys(option.block.components);
+  if (keys.length === 0) { showStatus('No fields in this variant', true); return; }
+
+  // Replace the first component's text with the section name
+  option.block.components[keys[0]] = section.name;
+  renderZonePreview();
+  renderTree();
+  showStatus(`Set "${keys[0]}" → "${section.name}"`);
 });
 
 // ── Narrative selector setup ──

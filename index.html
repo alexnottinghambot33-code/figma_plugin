@@ -411,15 +411,23 @@
       </div>
 
       <div class="section">
-        <h4>Zone Preview</h4>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
+          <h4 style="margin:0">Zone Preview</h4>
+          <button id="use-section-header" class="btn-secondary btn-sm" title="Replace first field with section header">📝 Use Section Header</button>
+        </div>
         <div id="zone-preview"><span class="muted">Select a variant above</span></div>
+      </div>
+
+      <div class="section">
+        <label class="field-label">Apply to</label>
+        <select id="apply-scope">
+          <option value="all">All boards on page</option>
+          <option value="selected">Selected boards only</option>
+        </select>
       </div>
 
       <div class="btn-row">
         <button id="apply-variant" class="btn-primary">Apply Variant</button>
-      </div>
-      <div class="btn-row">
-        <button id="apply-all" class="btn-secondary">Apply to All Boards</button>
       </div>
     </div>
 
