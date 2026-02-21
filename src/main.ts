@@ -2259,8 +2259,12 @@ window.addEventListener('message', (event) => {
   }
 
   if (msg.type === 'export-board-result') {
-    const bytes = new Uint8Array(msg.data.bytes);
-    exportResults.push({ filename: msg.data.filename, bytes });
+    if (msg.data.error) {
+      exportShowStatus(`Warning: ${msg.data.filename} failed — ${msg.data.error}`, true);
+    } else {
+      const bytes = new Uint8Array(msg.data.bytes);
+      exportResults.push({ filename: msg.data.filename, bytes });
+    }
     exportCurrentIdx++;
     exportNextBoard();
   }

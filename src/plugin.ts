@@ -433,25 +433,53 @@ figma.ui.onmessage = async (message: any) => {
   }
 
   if (message.type === "export-preview") {
-    const node = figma.getNodeById(message.nodeId);
+    // Search across all pages
+    let node: BaseNode | null = null;
+    for (const page of figma.root.children) {
+      node = page.findOne(n => n.id === message.nodeId);
+      if (node) break;
+    }
     if (node && "exportAsync" in node) {
-      const bytes = await (node as FrameNode).exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: 0.15 } });
-      const base64 = figma.base64Encode(bytes);
-      figma.ui.postMessage({ type: "export-preview-result", data: { nodeId: message.nodeId, dataUrl: 'data:image/png;base64,' + base64 } });
+      try {
+        const bytes = await (node as FrameNode).exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: 0.15 } });
+        const base64 = figma.base64Encode(bytes);
+        figma.ui.postMessage({ type: "export-preview-result", data: { nodeId: message.nodeId, dataUrl: 'data:image/png;base64,' + base64 } });
+      } catch (e: any) {
+        console.error('[Ad Creator] preview error:', e.message);
+      }
     }
   }
 
   if (message.type === "export-board") {
-    const node = figma.getNodeById(message.nodeId);
+    // Search across all pages
+    let node: BaseNode | null = null;
+    for (const page of figma.root.children) {
+      node = page.findOne(n => n.id === message.nodeId);
+      if (node) break;
+    }
     if (node && "exportAsync" in node) {
-      const settings: ExportSettings = { format: message.format };
-      if (message.format === 'PNG' || message.format === 'JPG') {
-        settings.constraint = { type: 'SCALE', value: message.scale || 1 };
+      try {
+        const settings: ExportSettings = { format: message.format };
+        if (message.format === 'PNG' || message.format === 'JPG') {
+          settings.constraint = { type: 'SCALE', value: message.scale || 1 };
+        }
+        const bytes = await (node as FrameNode).exportAsync(settings);
+        figma.ui.postMessage({
+          type: "export-board-result",
+          data: { nodeId: message.nodeId, bytes: Array.from(bytes), filename: message.filename }
+        });
+      } catch (e: any) {
+        console.error('[Ad Creator] export error:', e.message);
+        figma.ui.postMessage({
+          type: "export-board-result",
+          data: { nodeId: message.nodeId, bytes: [], filename: message.filename, error: e.message }
+        });
       }
-      const bytes = await (node as FrameNode).exportAsync(settings);
+    } else {
+      // Node not found — send empty result so export continues
       figma.ui.postMessage({
         type: "export-board-result",
-        data: { nodeId: message.nodeId, bytes: Array.from(bytes), filename: message.filename }
+        data: { nodeId: message.nodeId, bytes: [], filename: message.filename, error: "Node not found" }
       });
     }
   }
