@@ -1,0 +1,455 @@
+// Ad Creator — Figma plugin sandbox (ported from Penpot)
+
+figma.showUI(__html__, { width: 380, height: 750 });
+
+// ══════════════════════════════════════════════
+// SHARED UTILITIES
+// ══════════════════════════════════════════════
+
+function getTextZones(node: SceneNode): Array<{ name: string; type: string }> {
+  const zones: Array<{ name: string; type: string }> = [];
+  function walk(n: SceneNode) {
+    if (n.name?.startsWith("#") && n.type === "TEXT") {
+      zones.push({ name: normalizeZoneName(n.name.slice(1)), type: "text" });
+    }
+    if ("children" in n) {
+      for (const child of (n as ChildrenMixin).children) {
+        walk(child);
+      }
+    }
+  }
+  walk(node);
+  return zones;
+}
+
+function normalizeZoneName(name: string): string {
+  return name.toLowerCase().replace(/[-_\s]+/g, ' ').trim();
+}
+
+function hexToRgb(hex: string): RGB {
+  hex = hex.replace('#', '');
+  if (hex.length === 3) hex = hex[0]+hex[0]+hex[1]+hex[1]+hex[2]+hex[2];
+  return {
+    r: parseInt(hex.slice(0, 2), 16) / 255,
+    g: parseInt(hex.slice(2, 4), 16) / 255,
+    b: parseInt(hex.slice(4, 6), 16) / 255,
+  };
+}
+
+async function setTextInShape(node: SceneNode, zoneName: string, text: string): Promise<boolean> {
+  let found = false;
+  const targetNorm = normalizeZoneName(zoneName);
+
+  async function walk(n: SceneNode) {
+    const shapeName = n.name?.startsWith('#') ? normalizeZoneName(n.name.slice(1)) : '';
+    if (shapeName === targetNorm && n.type === "TEXT") {
+      const textNode = n as TextNode;
+
+      // Save existing style from first character
+      let fontSize = 14;
+      let fontName: FontName = { family: "Inter", style: "Regular" };
+      try {
+        const existingFont = textNode.getRangeFontName(0, 1);
+        if (existingFont !== figma.mixed) fontName = existingFont;
+        const existingSize = textNode.getRangeFontSize(0, 1);
+        if (existingSize !== figma.mixed) fontSize = existingSize;
+      } catch (_) {}
+
+      await figma.loadFontAsync(fontName);
+      textNode.characters = text;
+
+      if (text.length > 0) {
+        try {
+          textNode.setRangeFontSize(0, text.length, fontSize);
+          textNode.setRangeFontName(0, text.length, fontName);
+        } catch (_) {}
+      }
+
+      found = true;
+    }
+    if ("children" in n) {
+      for (const child of (n as ChildrenMixin).children) {
+        await walk(child);
+      }
+    }
+  }
+  await walk(node);
+  return found;
+}
+
+// ══════════════════════════════════════════════
+// TEMPLATE BUILDER
+// ══════════════════════════════════════════════
+
+const TEXT_ZONE_TYPES = new Set([
+  "headline", "subtext", "body", "cta", "legal", "price",
+  "product-name", "product-series", "model-description", "feature-icons",
+]);
+
+async function createBoardWithZones(
+  name: string, width: number, height: number,
+  zones: Array<{ zoneType: string; label: string }>,
+  boardIndex: number, boardCount: number
+): Promise<{ board: FrameNode; zoneCount: number }> {
+  const board = figma.createFrame();
+  board.name = boardCount > 1 ? `${name} — Board ${boardIndex + 1}` : name;
+  board.x = boardIndex * (width + 100);
+  board.y = 0;
+  board.resize(width, height);
+  board.fills = [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 } }];
+
+  const margin = 40;
+  let yOffset = margin;
+  const innerW = width - margin * 2;
+  let zoneCount = 0;
+
+  for (const zone of zones) {
+    const isText = TEXT_ZONE_TYPES.has(zone.zoneType);
+    const layerName = `#${zone.label}`;
+
+    if (isText) {
+      const h = zone.zoneType === "body" ? 100 : 60;
+      const fontSize =
+        zone.zoneType === "headline" ? 32 :
+        zone.zoneType === "subtext" ? 20 :
+        zone.zoneType === "cta" ? 18 :
+        zone.zoneType === "legal" ? 10 : 14;
+
+      const text = figma.createText();
+      await figma.loadFontAsync({ family: "Inter", style: "Regular" });
+      text.name = layerName;
+      text.characters = `#${zone.label}`;
+      text.x = board.x + margin;
+      text.y = board.y + yOffset;
+      text.resize(innerW, h);
+      try {
+        const len = text.characters.length;
+        if (len > 0) {
+          text.setRangeFontSize(0, len, fontSize);
+        }
+      } catch (_) {}
+      board.appendChild(text);
+      yOffset += h + 16;
+      zoneCount++;
+    } else {
+      const rect = figma.createRectangle();
+      rect.name = layerName;
+
+      let rw = innerW, rh = 200;
+      if (zone.zoneType === "background") { rw = width; rh = height; }
+      else if (zone.zoneType === "logo" || zone.zoneType === "logo-reversed") { rw = 120; rh = 60; }
+      else if (zone.zoneType === "badge") { rw = 80; rh = 80; }
+      else if (zone.zoneType === "divider" || zone.zoneType === "line") { rw = innerW; rh = 2; }
+      else if (zone.zoneType === "shape") { rw = 100; rh = 100; }
+
+      if (zone.zoneType === "background") {
+        rect.x = board.x;
+        rect.y = board.y;
+      } else {
+        rect.x = board.x + margin;
+        rect.y = board.y + yOffset;
+        yOffset += rh + 16;
+      }
+      rect.resize(rw, rh);
+      rect.fills = [{ type: 'SOLID', color: hexToRgb("#E0E0E0") }];
+      board.appendChild(rect);
+      zoneCount++;
+    }
+  }
+
+  return { board, zoneCount };
+}
+
+async function buildTemplate(data: {
+  name: string;
+  width: number;
+  height: number;
+  boardCount: number;
+  zones: Array<{ zoneType: string; label: string; board?: number }>;
+  target?: "current" | "new";
+}) {
+  const { name, width, height, boardCount, zones, target } = data;
+
+  if (target === "new") {
+    try {
+      const newPage = figma.createPage();
+      newPage.name = name;
+      figma.currentPage = newPage;
+    } catch (_) {}
+  }
+
+  const boardZones: Record<number, typeof zones> = {};
+  for (const zone of zones) {
+    const b = zone.board || 1;
+    if (!boardZones[b]) boardZones[b] = [];
+    boardZones[b].push(zone);
+  }
+
+  const createdBoards: FrameNode[] = [];
+  let totalZones = 0;
+
+  for (let i = 0; i < boardCount; i++) {
+    const zonesForBoard = boardZones[i + 1] || [];
+    const { board, zoneCount } = await createBoardWithZones(name, width, height, zonesForBoard, i, boardCount);
+    createdBoards.push(board);
+    totalZones += zoneCount;
+  }
+
+  // In Figma, create components from the frames
+  let componentsCreated = 0;
+  for (const board of createdBoards) {
+    try {
+      board.toComponent();
+      componentsCreated++;
+    } catch (_) {
+      // toComponent might not be available in all contexts
+    }
+  }
+
+  figma.ui.postMessage({
+    type: "build-result",
+    data: {
+      success: true,
+      frameCount: boardCount,
+      zoneCount: totalZones,
+      componentsCreated,
+      isNewFile: target === "new",
+    },
+  });
+}
+
+// ══════════════════════════════════════════════
+// MESSAGE HANDLER
+// ══════════════════════════════════════════════
+
+const BOARD_TYPES = new Set(["FRAME"]);
+
+function getAllFrames(): SceneNode[] {
+  let frames: SceneNode[] = [];
+  const page = figma.currentPage;
+  if (page && page.children && page.children.length > 0) {
+    frames = page.children.filter((s) => BOARD_TYPES.has(s.type));
+  }
+  if (frames.length === 0) {
+    const selection = figma.currentPage.selection;
+    if (selection && selection.length > 0) {
+      const parent = selection[0].parent;
+      if (parent && "children" in parent) {
+        frames = (parent as ChildrenMixin).children.filter((s) => BOARD_TYPES.has(s.type));
+      }
+    }
+  }
+  return frames.sort((a, b) => (a.x ?? 0) - (b.x ?? 0));
+}
+
+figma.ui.onmessage = async (message: any) => {
+  if (!message || !message.type) return;
+
+  if (message.type === "scan-frame") {
+    const selection = figma.currentPage.selection;
+    if (!selection || selection.length === 0) {
+      figma.ui.postMessage({ type: "scan-result", data: { error: "No frame selected" } });
+      return;
+    }
+    const frame = selection[0];
+    const zones = getTextZones(frame);
+    figma.ui.postMessage({
+      type: "scan-result",
+      data: { frameName: frame.name, zones },
+    });
+  }
+
+  if (message.type === "apply-variant") {
+    const { zones } = message.data as { zones: Record<string, string> };
+    let frame: SceneNode | null = null;
+    const selection = figma.currentPage.selection;
+    if (selection && selection.length > 0) {
+      frame = selection[0];
+    } else {
+      const page = figma.currentPage;
+      const frames = page.children.filter((s) => BOARD_TYPES.has(s.type));
+      if (frames.length > 0) frame = frames[0];
+    }
+    if (!frame) {
+      figma.ui.postMessage({ type: "apply-result", data: { error: "No board found — select a frame or add one to the page" } });
+      return;
+    }
+    let applied = 0;
+    for (const [zone, text] of Object.entries(zones)) {
+      if (await setTextInShape(frame, zone, text)) applied++;
+    }
+    figma.ui.postMessage({
+      type: "apply-result",
+      data: { applied, total: Object.keys(zones).length },
+    });
+  }
+
+  if (message.type === "scan-all-frames") {
+    try {
+      let frames: SceneNode[] = [];
+      const page = figma.currentPage;
+      if (page && page.children && page.children.length > 0) {
+        frames = page.children.filter((s) => BOARD_TYPES.has(s.type));
+      }
+      if (frames.length === 0) {
+        const selection = figma.currentPage.selection;
+        if (selection && selection.length > 0) {
+          const parent = selection[0].parent;
+          if (parent && "children" in parent) {
+            frames = (parent as ChildrenMixin).children.filter((s) => BOARD_TYPES.has(s.type));
+          }
+        }
+      }
+      frames.sort((a, b) => (a.x ?? 0) - (b.x ?? 0));
+      const result = frames.map((f) => ({
+        name: f.name,
+        zones: getTextZones(f),
+      }));
+      figma.ui.postMessage({ type: "scan-all-result", data: { frames: result } });
+    } catch (e: any) {
+      figma.ui.postMessage({ type: "scan-all-result", data: { error: e.message } });
+    }
+  }
+
+  if (message.type === "apply-multi-board") {
+    const { boardAssignments } = message.data as {
+      boardAssignments: Record<number, Record<string, string>>;
+    };
+    const frames = getAllFrames();
+    if (frames.length === 0) {
+      figma.ui.postMessage({ type: "apply-multi-board-result", data: { error: "No boards found" } });
+      return;
+    }
+
+    let totalApplied = 0;
+    let boardsUpdated = 0;
+
+    for (const [boardIdxStr, zones] of Object.entries(boardAssignments)) {
+      const boardIdx = parseInt(boardIdxStr);
+      if (boardIdx < 0 || boardIdx >= frames.length) continue;
+      const frame = frames[boardIdx];
+      let applied = 0;
+      for (const [zone, text] of Object.entries(zones)) {
+        if (await setTextInShape(frame, zone, text)) applied++;
+      }
+      if (applied > 0) boardsUpdated++;
+      totalApplied += applied;
+    }
+
+    figma.ui.postMessage({
+      type: "apply-multi-board-result",
+      data: { totalApplied, boardsUpdated },
+    });
+  }
+
+  if (message.type === "apply-all-sequential" || message.type === "apply-all") {
+    const { variants } = message.data as {
+      variants: Array<{ zones: Record<string, string> }>;
+    };
+    const frames = getAllFrames();
+    if (frames.length === 0) {
+      figma.ui.postMessage({ type: "apply-all-result", data: { error: "No boards found on page" } });
+      return;
+    }
+
+    let totalApplied = 0;
+    const count = Math.min(frames.length, variants.length);
+    for (let i = 0; i < count; i++) {
+      figma.currentPage.selection = [frames[i]];
+      for (const [zone, text] of Object.entries(variants[i].zones)) {
+        if (await setTextInShape(frames[i], zone, text)) totalApplied++;
+      }
+    }
+    figma.ui.postMessage({
+      type: "apply-all-result",
+      data: { framesProcessed: count, totalApplied },
+    });
+  }
+
+  if (message.type === "build-template" || message.type === "use-template") {
+    try {
+      await buildTemplate(message.data);
+    } catch (e: any) {
+      figma.ui.postMessage({
+        type: "build-result",
+        data: { error: e.message || String(e) },
+      });
+    }
+  }
+
+  if (message.type === "fill-image") {
+    try {
+      let target: SceneNode | null = null;
+      const boardIndex = message.data.boardIndex;
+      if (boardIndex !== undefined && boardIndex !== null) {
+        const frames = getAllFrames();
+        if (boardIndex >= 0 && boardIndex < frames.length) {
+          target = frames[boardIndex];
+        }
+      }
+      if (!target) {
+        const selection = figma.currentPage.selection;
+        if (!selection || selection.length === 0) {
+          figma.ui.postMessage({ type: "fill-image-result", data: { error: "No board selected" } });
+          return;
+        }
+        target = selection[0];
+      }
+      const dataUrl: string = message.data.dataUrl;
+
+      // Convert data URL to Uint8Array
+      const match = dataUrl.match(/^data:(image\/[^;]+);base64,(.+)$/);
+      if (!match) {
+        figma.ui.postMessage({ type: "fill-image-result", data: { error: "Invalid image data" } });
+        return;
+      }
+      const raw = figma.base64Decode(match[2]);
+
+      const image = figma.createImage(raw);
+
+      // Create a rectangle inside the board with the image as fill
+      const rect = figma.createRectangle();
+      rect.name = message.data.name?.replace(/\.[^.]+$/, '') || 'image';
+
+      const boardW = "width" in target ? (target as FrameNode).width : 1080;
+      const boardH = "height" in target ? (target as FrameNode).height : 1080;
+
+      // Fill the board
+      rect.resize(boardW, boardH);
+      rect.x = 0;
+      rect.y = 0;
+      rect.fills = [{
+        type: 'IMAGE',
+        imageHash: image.hash,
+        scaleMode: 'FILL',
+      }];
+
+      if ("appendChild" in target) {
+        (target as FrameNode).appendChild(rect);
+      }
+
+      figma.ui.postMessage({ type: "fill-image-result", data: { success: true } });
+    } catch (e: any) {
+      figma.ui.postMessage({ type: "fill-image-result", data: { error: e.message || String(e) } });
+    }
+  }
+};
+
+// ══════════════════════════════════════════════
+// EVENTS
+// ══════════════════════════════════════════════
+
+figma.on("selectionchange", () => {
+  const selection = figma.currentPage.selection;
+  if (selection && selection.length > 0) {
+    const zones = getTextZones(selection[0]);
+    figma.ui.postMessage({
+      type: "selection-changed",
+      data: { frameName: selection[0].name, zones },
+    });
+  } else {
+    figma.ui.postMessage({ type: "selection-changed", data: null });
+  }
+});
+
+// Figma doesn't have themechange — skipped
