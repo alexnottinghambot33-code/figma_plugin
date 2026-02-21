@@ -145,6 +145,7 @@ async function createBoardWithZones(
         zone.zoneType === "legal" ? 10 : 14;
 
       const text = figma.createText();
+      board.appendChild(text);
       await figma.loadFontAsync({ family: "Inter", style: "Regular" });
       text.name = layerName;
       text.characters = `#${zone.label}`;
@@ -157,7 +158,6 @@ async function createBoardWithZones(
           text.setRangeFontSize(0, len, fontSize);
         }
       } catch (_) {}
-      board.appendChild(text);
       yOffset += h + 16;
       zoneCount++;
     } else {
@@ -179,9 +179,9 @@ async function createBoardWithZones(
         rect.y = yOffset;
         yOffset += rh + 16;
       }
+      board.appendChild(rect);
       rect.resize(rw, rh);
       rect.fills = [{ type: 'SOLID', color: hexToRgb("#E0E0E0") }];
-      board.appendChild(rect);
       zoneCount++;
     }
   }
