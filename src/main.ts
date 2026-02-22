@@ -1536,6 +1536,7 @@ refreshAllNarrativeDropdowns();
 // ══════════════════════════════════════════════
 
 // ── Elements ──
+const genConfigName = document.getElementById('gen-config-name') as HTMLInputElement;
 const genNarrativeSelect = document.getElementById('gen-narrative') as HTMLSelectElement;
 const genPillarsList = document.getElementById('gen-pillars-list') as HTMLDivElement;
 const genPillarInput = document.getElementById('gen-pillar-input') as HTMLInputElement;
@@ -1586,6 +1587,7 @@ genSavedToggle.addEventListener('click', () => {
 
 function genLoadIntoForm(t: GenCopyTemplate) {
   genEditingId = t.id;
+  genConfigName.value = t.name;
   genNarrativeSelect.value = t.narrativeId;
   genNarrativeSelect.dispatchEvent(new Event('change'));
   genPillars = [...t.pillars];
@@ -1698,6 +1700,7 @@ const GEN_FORM_STATE_KEY = 'gen-form-state';
 
 function genSaveFormState() {
   const state = {
+    name: genConfigName.value,
     narrativeId: genNarrativeSelect.value,
     pillars: [...genPillars],
     variantsPerPillar: parseInt(genVariantCount.value) || 3,
@@ -1710,6 +1713,7 @@ function genRestoreFormState() {
     const raw = storage.getItem(GEN_FORM_STATE_KEY);
     if (!raw) return;
     const state = JSON.parse(raw);
+    if (state.name) genConfigName.value = state.name;
     if (state.narrativeId) genNarrativeSelect.value = state.narrativeId;
     if (Array.isArray(state.pillars)) genPillars = state.pillars;
     if (state.variantsPerPillar) genVariantCount.value = String(state.variantsPerPillar);
@@ -1740,6 +1744,7 @@ genAddPillarBtn.addEventListener('click', () => {
 genPillarInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') genAddPillarBtn.click();
 });
+genConfigName.addEventListener('input', () => { genSaveFormState(); });
 genNarrativeSelect.addEventListener('change', () => { genSaveFormState(); });
 genVariantCount.addEventListener('input', () => { genSaveFormState(); });
 
@@ -1769,10 +1774,10 @@ document.getElementById('gen-template-btn')!.addEventListener('click', () => {
 
 // ── Save Setup (new config) ──
 genSaveConfigBtn.addEventListener('click', () => {
+  if (!genConfigName.value.trim()) { genShowStatus('Enter a template name', true); genConfigName.focus(); return; }
   if (genPillars.length === 0) { genShowStatus('Add at least one pillar', true); return; }
   if (!genNarrativeSelect.value) { genShowStatus('Select a narrative', true); return; }
-  const name = prompt('Copy template name:', genPillars.join(' / '));
-  if (!name) return;
+  const name = genConfigName.value.trim();
   const templates = genLoadCopyTemplates();
   templates.push({
     id: Math.random().toString(36).slice(2, 14),
@@ -1791,12 +1796,12 @@ genSaveConfigBtn.addEventListener('click', () => {
 // ── Update Template (edit existing config) ──
 genUpdateConfigBtn.addEventListener('click', () => {
   if (!genEditingId) return;
+  if (!genConfigName.value.trim()) { genShowStatus('Enter a template name', true); genConfigName.focus(); return; }
   if (genPillars.length === 0) { genShowStatus('Add at least one pillar', true); return; }
   const templates = genLoadCopyTemplates();
   const idx = templates.findIndex(t => t.id === genEditingId);
   if (idx < 0) { genShowStatus('Template not found', true); genClearEditMode(); return; }
-  const newName = prompt('Template name:', templates[idx].name);
-  if (!newName) return;
+  const newName = genConfigName.value.trim();
   templates[idx] = {
     ...templates[idx],
     name: newName,
