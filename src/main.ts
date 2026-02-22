@@ -27,26 +27,30 @@ parent.postMessage({ pluginMessage: { type: 'storage-get-all' } }, '*');
 
 // Called after storage data arrives from plugin
 function initFromStorage() {
-  // Settings
-  settingsSaveFilename.value = storage.getItem(SAVE_FILENAME_KEY) || 'generated-copy.md';
-  const al = storage.getItem('settings-autoload') === 'true';
-  settingsAutoload.checked = al;
+  try {
+    // Settings
+    settingsSaveFilename.value = storage.getItem(SAVE_FILENAME_KEY) || 'generated-copy.md';
+    const al = storage.getItem('settings-autoload') === 'true';
+    settingsAutoload.checked = al;
+  } catch (e) { console.error('initFromStorage: settings error', e); }
 
-  // Restore copy tab state
-  const sn = storage.getItem('copy-narrative');
-  if (sn) narrativeSelect.value = sn;
-  const st = storage.getItem('copy-variants-text');
-  const sf = storage.getItem('copy-variants-filename');
-  if (st && sf) processContent(st, sf);
-  const sv = storage.getItem('copy-variants-template');
-  if (sv) templateType.value = sv;
+  try {
+    // Restore copy tab state
+    const sn = storage.getItem('copy-narrative');
+    if (sn) narrativeSelect.value = sn;
+    const st = storage.getItem('copy-variants-text');
+    const sf = storage.getItem('copy-variants-filename');
+    if (st && sf) processContent(st, sf);
+    const sv = storage.getItem('copy-variants-template');
+    if (sv) templateType.value = sv;
+  } catch (e) { console.error('initFromStorage: copy tab error', e); }
 
-  // Refresh all lists that read from storage
-  narRenderList();
-  tbRenderSaved();
-  genRenderSaved();
-  genRefreshNarratives();
-  genRestoreFormState();
+  // Refresh all lists — each wrapped so one failure doesn't block others
+  try { narRenderList(); } catch (e) { console.error('initFromStorage: narRenderList error', e); }
+  try { tbRenderSaved(); } catch (e) { console.error('initFromStorage: tbRenderSaved error', e); }
+  try { genRenderSaved(); } catch (e) { console.error('initFromStorage: genRenderSaved error', e); }
+  try { genRefreshNarratives(); } catch (e) { console.error('initFromStorage: genRefreshNarratives error', e); }
+  try { genRestoreFormState(); } catch (e) { console.error('initFromStorage: genRestoreFormState error', e); }
 }
 
 // ══════════════════════════════════════════════
@@ -175,20 +179,26 @@ function settingsExportData(): Record<string, any> {
   const data: Record<string, any> = { _version: 1, _exportedAt: new Date().toISOString() };
   for (const key of SETTINGS_KEYS) {
     const val = storage.getItem(key);
-    if (val !== null) {
+    if (val !== null && val !== undefined && val !== '') {
       try { data[key] = JSON.parse(val); } catch { data[key] = val; }
     }
   }
+  console.log('[Ad Creator] Settings export keys:', Object.keys(data).filter(k => !k.startsWith('_')));
   return data;
 }
 
-function settingsImportData(data: Record<string, any>) {
+async function settingsImportData(data: Record<string, any>): Promise<number> {
+  let count = 0;
   for (const key of SETTINGS_KEYS) {
     if (key in data) {
       const val = data[key];
       storage.setItem(key, typeof val === 'string' ? val : JSON.stringify(val));
+      count++;
     }
   }
+  // Wait for clientStorage writes to flush (messages are async to plugin.ts)
+  await new Promise(r => setTimeout(r, 500));
+  return count;
 }
 
 settingsBtn.addEventListener('click', () => {
@@ -241,15 +251,16 @@ settingsFileInput.addEventListener('change', () => {
   const file = settingsFileInput.files?.[0];
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = () => {
+  reader.onload = async () => {
     try {
       const data = JSON.parse(reader.result as string);
       if (typeof data !== 'object' || data === null) throw new Error('Invalid format');
-      settingsImportData(data);
-      settingsShowStatus('Settings loaded ✓ — reloading…');
+      const count = await settingsImportData(data);
+      settingsShowStatus(`Settings loaded (${count} keys) ✓ — reloading…`);
       settingsUpdateStats();
-      // Reload the plugin UI to pick up new data
-      setTimeout(() => location.reload(), 800);
+      // Re-init from cache immediately (no reload needed, avoids race condition)
+      try { initFromStorage(); } catch (e) { console.error('initFromStorage error after import:', e); }
+      settingsDialog.classList.add('hidden');
     } catch (e: any) {
       settingsShowStatus(`Invalid file: ${e.message}`, true);
     }
