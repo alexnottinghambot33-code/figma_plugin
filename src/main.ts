@@ -46,6 +46,7 @@ function initFromStorage() {
   tbRenderSaved();
   genRenderSaved();
   genRefreshNarratives();
+  genRestoreFormState();
 }
 
 // ══════════════════════════════════════════════
@@ -95,6 +96,7 @@ const SETTINGS_KEYS = [
   'narrative-builder-narratives',
   'template-builder-templates',
   'gen-copy-templates',
+  'gen-form-state',
   'copy-variants-text',
   'copy-variants-filename',
   'copy-variants-template',
@@ -1666,6 +1668,29 @@ function genGetNarrativeLabels(): string[] {
 }
 
 // ── Pillars ──
+const GEN_FORM_STATE_KEY = 'gen-form-state';
+
+function genSaveFormState() {
+  const state = {
+    narrativeId: genNarrativeSelect.value,
+    pillars: [...genPillars],
+    variantsPerPillar: parseInt(genVariantCount.value) || 3,
+  };
+  storage.setItem(GEN_FORM_STATE_KEY, JSON.stringify(state));
+}
+
+function genRestoreFormState() {
+  try {
+    const raw = storage.getItem(GEN_FORM_STATE_KEY);
+    if (!raw) return;
+    const state = JSON.parse(raw);
+    if (state.narrativeId) genNarrativeSelect.value = state.narrativeId;
+    if (Array.isArray(state.pillars)) genPillars = state.pillars;
+    if (state.variantsPerPillar) genVariantCount.value = String(state.variantsPerPillar);
+    genRenderPillars();
+  } catch {}
+}
+
 function genRenderPillars() {
   genPillarsList.innerHTML = '';
   genPillars.forEach((p, i) => {
@@ -1675,7 +1700,7 @@ function genRenderPillars() {
     span.textContent = p;
     const btn = document.createElement('button');
     btn.textContent = '×';
-    btn.addEventListener('click', () => { genPillars.splice(i, 1); genRenderPillars(); });
+    btn.addEventListener('click', () => { genPillars.splice(i, 1); genRenderPillars(); genSaveFormState(); });
     item.appendChild(span);
     item.appendChild(btn);
     genPillarsList.appendChild(item);
@@ -1684,11 +1709,13 @@ function genRenderPillars() {
 
 genAddPillarBtn.addEventListener('click', () => {
   const val = genPillarInput.value.trim();
-  if (val) { genPillars.push(val); genPillarInput.value = ''; genRenderPillars(); }
+  if (val) { genPillars.push(val); genPillarInput.value = ''; genRenderPillars(); genSaveFormState(); }
 });
 genPillarInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') genAddPillarBtn.click();
 });
+genNarrativeSelect.addEventListener('change', () => { genSaveFormState(); });
+genVariantCount.addEventListener('input', () => { genSaveFormState(); });
 
 // ── Generate blank template ──
 document.getElementById('gen-template-btn')!.addEventListener('click', () => {
