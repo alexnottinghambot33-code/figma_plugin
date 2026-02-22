@@ -49,6 +49,7 @@ function initFromStorage() {
   try { narRenderList(); } catch (e) { console.error('initFromStorage: narRenderList error', e); }
   try { tbRenderSaved(); } catch (e) { console.error('initFromStorage: tbRenderSaved error', e); }
   try { genRenderSaved(); } catch (e) { console.error('initFromStorage: genRenderSaved error', e); }
+  try { refreshAllNarrativeDropdowns(); } catch (e) { console.error('initFromStorage: refreshAllNarrativeDropdowns error', e); }
   try { genRefreshNarratives(); } catch (e) { console.error('initFromStorage: genRefreshNarratives error', e); }
   try { genRestoreFormState(); } catch (e) { console.error('initFromStorage: genRestoreFormState error', e); }
 }
