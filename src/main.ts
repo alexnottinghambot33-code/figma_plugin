@@ -453,6 +453,7 @@ function getCurrentVariantZones(): Record<string, string> {
 
 // ── Render collapsible tree ──
 function renderTree() {
+  console.log('[Ad Creator] renderTree:', copyFile?.sections.length, 'sections');
   if (!copyFile || copyFile.sections.length === 0) {
     treeContainer.classList.add('hidden');
     return;
@@ -504,6 +505,15 @@ function renderTree() {
       }
     });
   });
+
+  // Auto-expand first section so the update is visually obvious
+  const firstSec = document.getElementById('tree-sec-0');
+  if (firstSec) {
+    firstSec.classList.remove('hidden');
+    const firstHeader = copyTree.querySelector('.tree-header[data-section="0"]');
+    const toggle = firstHeader?.querySelector('.tree-toggle');
+    if (toggle) toggle.textContent = '▼';
+  }
 }
 
 // ── Render selectors ──
@@ -616,7 +626,9 @@ function renderZonePreview() {
 }
 
 function processContent(text: string, filename: string) {
+  console.log('[Ad Creator] processContent:', filename, text.length, 'chars');
   copyFile = parseCopyMarkdown(text, filename);
+  console.log('[Ad Creator] parsed:', copyFile.sections.length, 'sections', copyFile.sections.map(s => `${s.name}(${s.options.length})`).join(', '));
   if (copyFile.sections.length === 0) {
     showStatus('No structured content found. Check file format.', true);
     return;
@@ -662,18 +674,25 @@ toggleEditorBtn.addEventListener('click', () => {
 
 fileInput.addEventListener('change', () => {
   const file = fileInput.files?.[0];
+  console.log('[Ad Creator] fileInput change:', file?.name, file?.size);
   if (!file) return;
   const reader = new FileReader();
   reader.onload = () => {
     const text = reader.result as string;
+    console.log('[Ad Creator] file read complete:', file.name, text.length, 'chars');
     textarea.value = text;
     lastSavedText = text;
     loadedFileHandle = null;
     saveFileBtn.disabled = true;
     processContent(text, file.name);
+    fileInput.value = ''; // reset so same file can be re-selected
+  };
+  reader.onerror = () => {
+    console.error('[Ad Creator] file read error:', reader.error);
+    showStatus('Failed to read file', true);
+    fileInput.value = '';
   };
   reader.readAsText(file);
-  fileInput.value = '';
 });
 
 templateType.addEventListener('change', () => {
