@@ -43,7 +43,7 @@ function parseGeneratedFormat(lines: string[], filename: string): CopyFile {
   function flushComponent() {
     if (currentComponentKey && currentComponentText.length > 0) {
       const text = currentComponentText.join('\n').trim();
-      if (text && !text.startsWith('[')) currentComponents[currentComponentKey] = text;
+      if (text) currentComponents[currentComponentKey] = text;
     }
     currentComponentKey = null;
     currentComponentText = [];
