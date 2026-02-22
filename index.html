@@ -374,17 +374,19 @@
       <input type="file" id="file-input" accept=".md,.txt,.markdown" style="display:none" />
 
       <div id="editor-panel" class="hidden">
-        <label class="field-label">Template Preset</label>
-        <select id="template-type">
-          <option value="">— Select template —</option>
-          <option value="social-story">Social Story / Reels</option>
-          <option value="social-feed">Social Feed Post</option>
-          <option value="display-banner">Display Banner</option>
-          <option value="print-ad">Print Ad</option>
-          <option value="edm">EDM / Email</option>
-          <option value="pos">Point of Sale</option>
-          <option value="custom">Custom</option>
-        </select>
+        <div id="template-preset-row">
+          <label class="field-label">Template Preset</label>
+          <select id="template-type">
+            <option value="">— Select template —</option>
+            <option value="social-story">Social Story / Reels</option>
+            <option value="social-feed">Social Feed Post</option>
+            <option value="display-banner">Display Banner</option>
+            <option value="print-ad">Print Ad</option>
+            <option value="edm">EDM / Email</option>
+            <option value="pos">Point of Sale</option>
+            <option value="custom">Custom</option>
+          </select>
+        </div>
         <textarea id="variants-input" placeholder="Paste or type copy markdown here..."></textarea>
         <button id="save-file-btn" class="btn-secondary" style="width:100%" disabled>Save Copy File</button>
       </div>

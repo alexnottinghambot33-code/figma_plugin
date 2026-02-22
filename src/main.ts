@@ -409,6 +409,7 @@ const toggleEditorBtn = document.getElementById('toggle-editor-btn') as HTMLButt
 const editorPanel = document.getElementById('editor-panel') as HTMLDivElement;
 const fileInput = document.getElementById('file-input') as HTMLInputElement;
 const templateType = document.getElementById('template-type') as HTMLSelectElement;
+const templatePresetRow = document.getElementById('template-preset-row') as HTMLDivElement;
 const textarea = document.getElementById('variants-input') as HTMLTextAreaElement;
 const saveFileBtn = document.getElementById('save-file-btn') as HTMLButtonElement;
 let loadedFileHandle: FileSystemFileHandle | null = null;
@@ -624,6 +625,8 @@ function processContent(text: string, filename: string) {
   selectedVariantIndex = 0;
   storage.setItem('copy-variants-text', text);
   storage.setItem('copy-variants-filename', filename);
+  // Hide template presets when a real file is loaded
+  templatePresetRow.style.display = 'none';
   renderTree();
   renderSelectors();
   sendMessage({ type: 'scan-all-frames' }); // refresh board zones for matching
@@ -643,24 +646,7 @@ function getAllVariants(): { zones: Record<string, string> }[] {
 }
 
 // ── Event Listeners ──
-openFileBtn.addEventListener('click', async () => {
-  if ('showOpenFilePicker' in window) {
-    try {
-      const [handle] = await (window as any).showOpenFilePicker({
-        types: [{ description: 'Markdown', accept: { 'text/markdown': ['.md', '.txt', '.markdown'] } }],
-      });
-      const file = await handle.getFile();
-      const text = await file.text();
-      loadedFileHandle = handle;
-      textarea.value = text;
-      lastSavedText = text;
-      saveFileBtn.disabled = true;
-      processContent(text, file.name);
-      return;
-    } catch (e: any) {
-      if (e.name === 'AbortError') return;
-    }
-  }
+openFileBtn.addEventListener('click', () => {
   fileInput.click();
 });
 
@@ -668,6 +654,10 @@ toggleEditorBtn.addEventListener('click', () => {
   editorVisible = !editorVisible;
   editorPanel.classList.toggle('hidden', !editorVisible);
   toggleEditorBtn.textContent = editorVisible ? '✏️ Hide' : '✏️ Editor';
+  // Show presets only if no file is loaded
+  if (editorVisible && !copyFile) {
+    templatePresetRow.style.display = '';
+  }
 });
 
 fileInput.addEventListener('change', () => {
