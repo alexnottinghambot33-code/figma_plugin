@@ -7,7 +7,6 @@ figma.showUI(__html__, { width: 380, height: 750 });
 // ══════════════════════════════════════════════
 const STORAGE_KEYS = [
   'narrative-builder-narratives',
-  'template-builder-templates',
   'gen-copy-templates',
   'gen-form-state',
   'copy-variants-text',

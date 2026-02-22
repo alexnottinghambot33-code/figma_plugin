@@ -47,7 +47,7 @@ function initFromStorage() {
 
   // Refresh all lists — each wrapped so one failure doesn't block others
   try { narRenderList(); } catch (e) { console.error('initFromStorage: narRenderList error', e); }
-  try { tbRenderSaved(); } catch (e) { console.error('initFromStorage: tbRenderSaved error', e); }
+  // Build tab removed
   try { genRenderSaved(); } catch (e) { console.error('initFromStorage: genRenderSaved error', e); }
   try { refreshAllNarrativeDropdowns(); } catch (e) { console.error('initFromStorage: refreshAllNarrativeDropdowns error', e); }
   try { genRefreshNarratives(); } catch (e) { console.error('initFromStorage: genRefreshNarratives error', e); }
@@ -58,13 +58,11 @@ function initFromStorage() {
 // TAB SWITCHING
 // ══════════════════════════════════════════════
 const tabBtnCopy = document.getElementById('tab-btn-copy') as HTMLButtonElement;
-const tabBtnBuild = document.getElementById('tab-btn-build') as HTMLButtonElement;
 const tabBtnNarratives = document.getElementById('tab-btn-narratives') as HTMLButtonElement;
 const tabBtnGenerate = document.getElementById('tab-btn-generate') as HTMLButtonElement;
 const tabBtnImages = document.getElementById('tab-btn-images') as HTMLButtonElement;
 const tabBtnExport = document.getElementById('tab-btn-export') as HTMLButtonElement;
 const tabCopy = document.getElementById('tab-copy') as HTMLDivElement;
-const tabBuild = document.getElementById('tab-build') as HTMLDivElement;
 const tabNarratives = document.getElementById('tab-narratives') as HTMLDivElement;
 const tabGenerate = document.getElementById('tab-generate') as HTMLDivElement;
 const tabImages = document.getElementById('tab-images') as HTMLDivElement;
@@ -74,7 +72,6 @@ type TabName = 'narratives' | 'generate' | 'build' | 'copy' | 'images' | 'export
 const allTabs: { btn: HTMLButtonElement; div: HTMLDivElement; name: TabName }[] = [
   { btn: tabBtnNarratives, div: tabNarratives, name: 'narratives' },
   { btn: tabBtnGenerate, div: tabGenerate, name: 'generate' },
-  { btn: tabBtnBuild, div: tabBuild, name: 'build' },
   { btn: tabBtnCopy, div: tabCopy, name: 'copy' },
   { btn: tabBtnImages, div: tabImages, name: 'images' },
   { btn: tabBtnExport, div: tabExport, name: 'export' },
@@ -99,7 +96,6 @@ for (const t of allTabs) {
 
 const SETTINGS_KEYS = [
   'narrative-builder-narratives',
-  'template-builder-templates',
   'gen-copy-templates',
   'gen-form-state',
   'copy-variants-text',
@@ -170,7 +166,7 @@ function settingsShowStatus(msg: string, isError = false) {
 function settingsUpdateStats() {
   let narCount = 0, tmplCount = 0, copyTmplCount = 0;
   try { narCount = JSON.parse(storage.getItem('narrative-builder-narratives') || '[]').length; } catch {}
-  try { tmplCount = JSON.parse(storage.getItem('template-builder-templates') || '[]').length; } catch {}
+  // template-builder-templates removed (Build tab removed)
   try { copyTmplCount = JSON.parse(storage.getItem('gen-copy-templates') || '[]').length; } catch {}
   settingsStats.textContent = `${narCount} narrative(s), ${tmplCount} board template(s), ${copyTmplCount} copy template(s)`;
   settingsInfo.style.display = (narCount > 0 || tmplCount > 0 || copyTmplCount > 0) ? 'block' : 'none';
@@ -367,17 +363,6 @@ function refreshAllNarrativeDropdowns() {
     });
   }
 
-  // Build tab dropdown — user narratives only
-  tbNarrativeSelect.querySelectorAll('.nar-custom-opt, .nar-custom-sep').forEach(el => el.remove());
-  if (userNarrs.length > 0) {
-    userNarrs.forEach((n, i) => {
-      const opt = document.createElement('option');
-      opt.value = `user-${i}`;
-      opt.textContent = n.name;
-      opt.className = 'nar-custom-opt';
-      tbNarrativeSelect.appendChild(opt);
-    });
-  }
 }
 
 // ── State ──
@@ -866,446 +851,6 @@ narrativeSelect.addEventListener('change', () => {
 
 setTimeout(() => sendMessage({ type: 'scan-all-frames' }), 500);
 
-// ══════════════════════════════════════════════
-// BUILD TAB
-// ══════════════════════════════════════════════
-
-interface TBZoneEntry { zoneType: string; label: string; board: number; }
-interface TBSavedTemplate {
-  id: string; name: string; assetType: string;
-  width: number; height: number; boardCount: number;
-  zones: TBZoneEntry[]; narrativePreset: string; createdAt: string;
-}
-
-const TB_ZONE_TYPES = [
-  "headline", "subtext", "body", "cta", "image", "logo", "logo-reversed",
-  "legal", "price", "product-name", "background", "divider", "shape",
-  "badge", "line", "product-series", "model-description", "feature-icons",
-];
-
-const TB_SIZE_PRESETS: Record<string, Array<{ label: string; w: number; h: number }>> = {
-  story:  [{ label: "1080 × 1920", w: 1080, h: 1920 }],
-  static: [
-    { label: "1080 × 1080", w: 1080, h: 1080 },
-    { label: "1200 × 628", w: 1200, h: 628 },
-    { label: "300 × 250", w: 300, h: 250 },
-    { label: "728 × 90", w: 728, h: 90 },
-    { label: "160 × 600", w: 160, h: 600 },
-  ],
-  print: [
-    { label: "A4 (2480 × 3508)", w: 2480, h: 3508 },
-    { label: "A5 (1748 × 2480)", w: 1748, h: 2480 },
-  ],
-  pos: [
-    { label: "600 × 900", w: 600, h: 900 },
-    { label: "300 × 400", w: 300, h: 400 },
-  ],
-  edm: [{ label: "600 × 1200", w: 600, h: 1200 }],
-};
-
-const TB_NARRATIVE_PRESETS: Record<string, TBZoneEntry[]> = {
-  pspc: [
-    { zoneType: "headline", label: "problem", board: 1 },
-    { zoneType: "subtext", label: "solution", board: 1 },
-    { zoneType: "body", label: "proof", board: 1 },
-    { zoneType: "cta", label: "cta", board: 1 },
-  ],
-  fbc: [
-    { zoneType: "headline", label: "feature", board: 1 },
-    { zoneType: "subtext", label: "benefit", board: 1 },
-    { zoneType: "cta", label: "cta", board: 1 },
-  ],
-  ibptc: [
-    { zoneType: "headline", label: "insight", board: 1 },
-    { zoneType: "subtext", label: "benefit", board: 1 },
-    { zoneType: "body", label: "proof", board: 1 },
-    { zoneType: "body", label: "technology", board: 1 },
-    { zoneType: "cta", label: "cta", board: 1 },
-  ],
-  pibptc: [
-    { zoneType: "headline", label: "pillar", board: 1 },
-    { zoneType: "subtext", label: "insight", board: 1 },
-    { zoneType: "body", label: "benefit", board: 1 },
-    { zoneType: "body", label: "proof point", board: 1 },
-    { zoneType: "body", label: "technology", board: 1 },
-    { zoneType: "cta", label: "cta", board: 1 },
-  ],
-};
-
-// ── Elements ──
-const tbNameInput = document.getElementById("tb-template-name") as HTMLInputElement;
-const tbAssetType = document.getElementById("tb-asset-type") as HTMLSelectElement;
-const tbBoardSizeSelect = document.getElementById("tb-board-size") as HTMLSelectElement;
-const tbCustomSizeDiv = document.getElementById("tb-custom-size") as HTMLDivElement;
-const tbCustomW = document.getElementById("tb-custom-w") as HTMLInputElement;
-const tbCustomH = document.getElementById("tb-custom-h") as HTMLInputElement;
-const tbBoardCountRange = document.getElementById("tb-board-count-range") as HTMLInputElement;
-const tbBoardCountInput = document.getElementById("tb-board-count") as HTMLInputElement;
-const tbNarrativeSelect = document.getElementById("tb-narrative") as HTMLSelectElement;
-const tbZonesList = document.getElementById("tb-zones-list") as HTMLDivElement;
-const tbAddZoneBtn = document.getElementById("tb-add-zone") as HTMLButtonElement;
-const tbBuildBtn = document.getElementById("tb-build-btn") as HTMLButtonElement;
-const tbSavedToggle = document.getElementById("tb-saved-toggle") as HTMLDivElement;
-const tbSavedList = document.getElementById("tb-saved-list") as HTMLDivElement;
-const tbStatusEl = document.getElementById("tb-status") as HTMLDivElement;
-
-// ── State ──
-let tbZones: TBZoneEntry[] = [];
-let tbEditingId: string | null = null; // when editing a saved template
-
-function tbShowStatus(msg: string, isError = false) {
-  tbStatusEl.textContent = msg;
-  tbStatusEl.style.color = isError ? "#ff6b6b" : "#0D99FF";
-  setTimeout(() => { tbStatusEl.textContent = ""; }, 4000);
-}
-
-function tbRandomId(): string {
-  return Math.random().toString(36).slice(2, 14);
-}
-
-function tbGetSize(): { w: number; h: number } {
-  if (tbBoardSizeSelect.value === "custom") {
-    return { w: parseInt(tbCustomW.value) || 1080, h: parseInt(tbCustomH.value) || 1080 };
-  }
-  const presets = TB_SIZE_PRESETS[tbAssetType.value] || [];
-  const idx = parseInt(tbBoardSizeSelect.value);
-  const p = presets[idx];
-  return p ? { w: p.w, h: p.h } : { w: 1080, h: 1080 };
-}
-
-function tbPopulateSizes() {
-  const presets = TB_SIZE_PRESETS[tbAssetType.value] || [];
-  tbBoardSizeSelect.innerHTML = "";
-  presets.forEach((p, i) => {
-    const o = document.createElement("option");
-    o.value = String(i);
-    o.textContent = p.label;
-    tbBoardSizeSelect.appendChild(o);
-  });
-  const customOpt = document.createElement("option");
-  customOpt.value = "custom";
-  customOpt.textContent = "Custom";
-  tbBoardSizeSelect.appendChild(customOpt);
-  tbBoardSizeSelect.value = "0";
-  tbCustomSizeDiv.classList.remove("visible");
-}
-
-tbAssetType.addEventListener("change", tbPopulateSizes);
-tbBoardSizeSelect.addEventListener("change", () => {
-  tbCustomSizeDiv.classList.toggle("visible", tbBoardSizeSelect.value === "custom");
-});
-tbPopulateSizes();
-
-tbBoardCountRange.addEventListener("input", () => { tbBoardCountInput.value = tbBoardCountRange.value; });
-tbBoardCountInput.addEventListener("input", () => { tbBoardCountRange.value = tbBoardCountInput.value; });
-
-tbNarrativeSelect.addEventListener("change", () => {
-  const val = tbNarrativeSelect.value;
-  if (val && TB_NARRATIVE_PRESETS[val]) {
-    tbZones = TB_NARRATIVE_PRESETS[val].map(z => ({ ...z }));
-  } else if (val.startsWith('user-')) {
-    const idx = parseInt(val.replace('user-', ''), 10);
-    const userNarrs = loadUserNarratives();
-    const n = userNarrs[idx];
-    if (n) {
-      tbZones = n.components.map(c => ({ zoneType: c.zoneType, label: c.label.toLowerCase(), board: 1 }));
-    }
-  }
-  tbRenderZones();
-});
-
-function tbGetBoardCount(): number {
-  return parseInt(tbBoardCountInput.value) || 1;
-}
-
-function tbRenderZones() {
-  tbZonesList.innerHTML = "";
-  const bc = tbGetBoardCount();
-  tbZones.forEach((zone, i) => {
-    if (zone.board < 1) zone.board = 1;
-    if (zone.board > bc) zone.board = bc;
-
-    const item = document.createElement("div");
-    item.className = "tb-zone-item";
-
-    const boardSel = document.createElement("select");
-    boardSel.style.cssText = "width:55px;flex:none;margin-bottom:0;";
-    for (let b = 1; b <= bc; b++) {
-      const o = document.createElement("option");
-      o.value = String(b);
-      o.textContent = `B${b}`;
-      if (b === zone.board) o.selected = true;
-      boardSel.appendChild(o);
-    }
-    boardSel.addEventListener("change", () => { tbZones[i].board = parseInt(boardSel.value); });
-
-    const sel = document.createElement("select");
-    TB_ZONE_TYPES.forEach(zt => {
-      const o = document.createElement("option");
-      o.value = zt; o.textContent = zt;
-      if (zt === zone.zoneType) o.selected = true;
-      sel.appendChild(o);
-    });
-    sel.addEventListener("change", () => {
-      tbZones[i].zoneType = sel.value;
-      if (labelInput.value === tbZones[i].label || !labelInput.value) {
-        tbZones[i].label = sel.value;
-        labelInput.value = sel.value;
-      }
-    });
-
-    const labelInput = document.createElement("input");
-    labelInput.type = "text";
-    labelInput.value = zone.label;
-    labelInput.placeholder = "label";
-    labelInput.addEventListener("input", () => { tbZones[i].label = labelInput.value; });
-
-    const removeBtn = document.createElement("button");
-    removeBtn.className = "btn-remove";
-    removeBtn.textContent = "×";
-    removeBtn.addEventListener("click", () => { tbZones.splice(i, 1); tbRenderZones(); });
-
-    item.appendChild(boardSel);
-    item.appendChild(sel);
-    item.appendChild(labelInput);
-    item.appendChild(removeBtn);
-    tbZonesList.appendChild(item);
-  });
-}
-
-tbBoardCountRange.addEventListener("input", () => { tbRenderZones(); });
-tbBoardCountInput.addEventListener("input", () => { tbRenderZones(); });
-
-tbAddZoneBtn.addEventListener("click", () => {
-  tbZones.push({ zoneType: "headline", label: "headline", board: 1 });
-  tbRenderZones();
-});
-
-tbRenderZones();
-
-// ── Build ──
-const tbBuildChoice = document.getElementById("tb-build-choice") as HTMLDivElement;
-const tbBuildCurrentBtn = document.getElementById("tb-build-current") as HTMLButtonElement;
-const tbBuildNewBtn = document.getElementById("tb-build-new") as HTMLButtonElement;
-const tbBuildCancelBtn = document.getElementById("tb-build-cancel") as HTMLButtonElement;
-
-function tbGetBuildData() {
-  const size = tbGetSize();
-  const count = parseInt(tbBoardCountInput.value) || 1;
-  let name = tbNameInput.value || "New Template";
-  if (!name.endsWith("_tmp")) name = name + "_tmp";
-  return {
-    name,
-    width: size.w,
-    height: size.h,
-    boardCount: count,
-    zones: tbZones.map(z => ({ zoneType: z.zoneType, label: z.label, board: z.board })),
-  };
-}
-
-function tbCheckDuplicateName(name: string): string {
-  const saved = tbLoadTemplates();
-  const exists = saved.some(t => t.name === name);
-  if (!exists) return name;
-  const newName = prompt(`A template named "${name}" already exists. Enter a new name:`, name);
-  if (!newName) return "";
-  return newName.endsWith("_tmp") ? newName : newName + "_tmp";
-}
-
-function tbSaveAfterBuild(data: any) {
-  const assetLabel = tbAssetType.options[tbAssetType.selectedIndex].textContent || "";
-  const narrativeLabel = tbNarrativeSelect.options[tbNarrativeSelect.selectedIndex].textContent || "Manual";
-  const saved = tbLoadTemplates();
-
-  if (tbEditingId) {
-    // Update existing template
-    const idx = saved.findIndex(t => t.id === tbEditingId);
-    if (idx >= 0) {
-      saved[idx] = { ...saved[idx], name: data.name, assetType: assetLabel, width: data.width, height: data.height, boardCount: data.boardCount, zones: data.zones, narrativePreset: narrativeLabel };
-      tbSaveTemplates(saved);
-      tbRenderSaved();
-      tbEditingId = null;
-      tbShowStatus("Template updated");
-      return;
-    }
-  }
-
-  const name = tbCheckDuplicateName(data.name);
-  if (!name) { tbShowStatus("Save cancelled", true); return; }
-  data.name = name;
-  saved.push({
-    id: tbRandomId(),
-    name,
-    assetType: assetLabel,
-    width: data.width,
-    height: data.height,
-    boardCount: data.boardCount,
-    zones: data.zones,
-    narrativePreset: narrativeLabel,
-    createdAt: new Date().toISOString(),
-  });
-  tbSaveTemplates(saved);
-  tbRenderSaved();
-  tbEditingId = null;
-}
-
-function tbLoadIntoForm(t: TBSavedTemplate) {
-  tbEditingId = t.id;
-  // Name (strip _tmp suffix for editing)
-  tbNameInput.value = t.name.replace(/_tmp$/, '');
-  // Size — try to match a preset, else use custom
-  const presets = TB_SIZE_PRESETS[tbAssetType.value] || [];
-  const presetIdx = presets.findIndex(p => p.w === t.width && p.h === t.height);
-  if (presetIdx >= 0) {
-    tbBoardSizeSelect.value = String(presetIdx);
-    tbCustomSizeDiv.classList.remove("visible");
-  } else {
-    tbBoardSizeSelect.value = "custom";
-    tbCustomSizeDiv.classList.add("visible");
-    tbCustomW.value = String(t.width);
-    tbCustomH.value = String(t.height);
-  }
-  // Board count
-  tbBoardCountRange.value = String(t.boardCount);
-  tbBoardCountInput.value = String(t.boardCount);
-  // Zones
-  tbZones = t.zones.map(z => ({ ...z }));
-  tbRenderZones();
-  tbShowStatus(`Editing "${t.name}" — modify and build to save`);
-  // Scroll to top of Build tab
-  document.getElementById("tab-build")?.scrollTo(0, 0);
-}
-
-tbBuildBtn.addEventListener("click", () => {
-  tbBuildChoice.classList.remove("hidden");
-  tbBuildBtn.classList.add("hidden");
-});
-
-tbBuildCancelBtn.addEventListener("click", () => {
-  tbBuildChoice.classList.add("hidden");
-  tbBuildBtn.classList.remove("hidden");
-});
-
-tbBuildCurrentBtn.addEventListener("click", () => {
-  const data = tbGetBuildData();
-  sendMessage({ type: "build-template", data: { ...data, target: "current" } });
-  tbShowStatus("Building in current file...");
-  tbSaveAfterBuild(data);
-  tbBuildChoice.classList.add("hidden");
-  tbBuildBtn.classList.remove("hidden");
-});
-
-tbBuildNewBtn.addEventListener("click", () => {
-  const data = tbGetBuildData();
-  sendMessage({ type: "build-template", data: { ...data, target: "new" } });
-  tbShowStatus("Creating new file...");
-  tbSaveAfterBuild(data);
-  tbBuildChoice.classList.add("hidden");
-  tbBuildBtn.classList.remove("hidden");
-});
-
-// ── Saved Templates ──
-const TB_STORAGE_KEY = "template-builder-templates";
-
-function tbLoadTemplates(): TBSavedTemplate[] {
-  try { return JSON.parse(storage.getItem(TB_STORAGE_KEY) || "[]"); }
-  catch { return []; }
-}
-
-function tbSaveTemplates(t: TBSavedTemplate[]) {
-  storage.setItem(TB_STORAGE_KEY, JSON.stringify(t));
-}
-
-let tbSavedVisible = true;
-tbSavedList.classList.remove("hidden");
-tbSavedToggle.textContent = "▼ Saved Templates";
-tbSavedToggle.addEventListener("click", () => {
-  tbSavedVisible = !tbSavedVisible;
-  tbSavedList.classList.toggle("hidden", !tbSavedVisible);
-  tbSavedToggle.textContent = (tbSavedVisible ? "▼" : "▶") + " Saved Templates";
-});
-
-function tbRenderSaved() {
-  const templates = tbLoadTemplates();
-  if (templates.length === 0) {
-    tbSavedList.innerHTML = '<div style="font-size:11px;color:#666;padding:4px">No saved templates</div>';
-    return;
-  }
-  tbSavedList.innerHTML = "";
-  templates.forEach((t) => {
-    const item = document.createElement("div");
-    item.className = "saved-item";
-    item.innerHTML = `
-      <div class="info">
-        <div class="name">${esc(t.name)}</div>
-        <div class="meta">${t.width}×${t.height} · ${t.zones.length} zones · ${t.boardCount} board(s)</div>
-      </div>
-      <div class="actions"></div>
-    `;
-    const actions = item.querySelector(".actions")!;
-
-    const useBtn = document.createElement("button");
-    useBtn.className = "btn-secondary btn-sm";
-    useBtn.textContent = "Use ▾";
-    useBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const existing = item.querySelector(".use-menu");
-      if (existing) { existing.remove(); return; }
-      const menu = document.createElement("div");
-      menu.className = "use-menu";
-      menu.style.cssText = "display:flex;gap:4px;margin-top:4px;";
-      const curBtn = document.createElement("button");
-      curBtn.className = "btn-secondary btn-sm";
-      curBtn.textContent = "Current File";
-      curBtn.addEventListener("click", () => {
-        sendMessage({
-          type: "use-template",
-          data: { name: t.name, width: t.width, height: t.height, boardCount: t.boardCount, zones: t.zones, target: "current" },
-        });
-        tbShowStatus("Adding to current file...");
-        menu.remove();
-      });
-      const newBtn = document.createElement("button");
-      newBtn.className = "btn-secondary btn-sm";
-      newBtn.textContent = "New Page";
-      newBtn.addEventListener("click", () => {
-        sendMessage({
-          type: "use-template",
-          data: { name: t.name, width: t.width, height: t.height, boardCount: t.boardCount, zones: t.zones, target: "new" },
-        });
-        tbShowStatus("Creating new page...");
-        menu.remove();
-      });
-      menu.appendChild(curBtn);
-      menu.appendChild(newBtn);
-      item.appendChild(menu);
-    });
-
-    const delBtn = document.createElement("button");
-    delBtn.className = "btn-danger btn-sm";
-    delBtn.textContent = "Del";
-    delBtn.addEventListener("click", () => {
-      const saved = tbLoadTemplates().filter(s => s.id !== t.id);
-      tbSaveTemplates(saved);
-      tbRenderSaved();
-      tbShowStatus("Template deleted");
-    });
-
-    const editBtn = document.createElement("button");
-    editBtn.className = "btn-secondary btn-sm";
-    editBtn.textContent = "Edit";
-    editBtn.addEventListener("click", () => { tbLoadIntoForm(t); });
-
-    actions.appendChild(editBtn);
-    actions.appendChild(useBtn);
-    actions.appendChild(delBtn);
-    tbSavedList.appendChild(item);
-  });
-}
-
-tbRenderSaved();
-
-// ══════════════════════════════════════════════
 // NARRATIVES TAB
 // ══════════════════════════════════════════════
 
@@ -2349,15 +1894,7 @@ window.addEventListener('message', (event) => {
   }
 
   // Build tab messages
-  if (msg.type === 'build-result') {
-    if (msg.data.error) {
-      tbShowStatus(`Error: ${msg.data.error}`, true);
-    } else {
-      const lib = msg.data.componentsCreated > 0 ? ` · ${msg.data.componentsCreated} added to library` : '';
-      const page = msg.data.isNewFile ? ' (new page)' : '';
-      tbShowStatus(`✅ ${msg.data.frameCount} board(s), ${msg.data.zoneCount} zones${lib}${page}`);
-    }
-  }
+  // build-result handler removed (Build tab removed)
 
   if (msg.type === 'fill-image-result') {
     if (msg.data.error) { imgShowStatus(msg.data.error, true); return; }

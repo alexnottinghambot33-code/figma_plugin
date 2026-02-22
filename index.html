@@ -356,7 +356,6 @@
   <div class="tab-bar">
     <button id="tab-btn-narratives" class="active">Narratives</button>
     <button id="tab-btn-generate">Generate</button>
-    <button id="tab-btn-build">Build</button>
     <button id="tab-btn-copy">Copy</button>
     <button id="tab-btn-images">Images</button>
     <button id="tab-btn-export">Export</button>
@@ -439,75 +438,7 @@
   </div>
 
   <!-- ═══════════ BUILD TAB ═══════════ -->
-  <div id="tab-build" class="tab-content hidden">
-    <h3>Build Zones</h3>
-
-    <div class="section">
-      <label class="field-label">Template Name</label>
-      <input type="text" id="tb-template-name" value="New Template" />
-    </div>
-
-    <div class="section">
-      <label class="field-label">Asset Type</label>
-      <select id="tb-asset-type">
-        <option value="story">Story / Reels</option>
-        <option value="static">Static Display</option>
-        <option value="print">Print</option>
-        <option value="pos">Point of Sale</option>
-        <option value="edm">EDM</option>
-      </select>
-    </div>
-
-    <div class="section">
-      <label class="field-label">Board Size</label>
-      <select id="tb-board-size"></select>
-      <div class="custom-size row" id="tb-custom-size">
-        <input type="number" id="tb-custom-w" placeholder="Width" min="1" />
-        <span style="color:#666">×</span>
-        <input type="number" id="tb-custom-h" placeholder="Height" min="1" />
-      </div>
-    </div>
-
-    <div class="section">
-      <label class="field-label">Board Count</label>
-      <div class="row">
-        <input type="range" id="tb-board-count-range" min="1" max="20" value="1" />
-        <input type="number" id="tb-board-count" min="1" max="20" value="1" style="width:60px;flex:none" />
-      </div>
-    </div>
-
-    <div class="section">
-      <label class="field-label">Narrative</label>
-      <select id="tb-narrative">
-        <option value="">Manual</option>
-      </select>
-    </div>
-
-    <div class="section">
-      <label class="field-label">Zones</label>
-      <div id="tb-zones-list"></div>
-      <button class="btn-secondary btn-sm" id="tb-add-zone" style="width:100%;margin-top:4px">+ Add Zone</button>
-    </div>
-
-    <div class="section">
-      <button class="btn-primary" id="tb-build-btn" style="width:100%">Build Template</button>
-      <div id="tb-build-choice" class="hidden" style="margin-top:8px;">
-        <div style="font-size:12px;color:#ccc;margin-bottom:6px;">Add template to:</div>
-        <div class="row">
-          <button class="btn-secondary" id="tb-build-current" style="flex:1">Current File</button>
-          <button class="btn-secondary" id="tb-build-new" style="flex:1">New File</button>
-        </div>
-        <button class="btn-sm" id="tb-build-cancel" style="width:100%;margin-top:4px;background:none;color:#888;">Cancel</button>
-      </div>
-    </div>
-
-    <div class="section saved-section">
-      <div class="saved-header" id="tb-saved-toggle">▶ Saved Templates</div>
-      <div class="saved-list hidden" id="tb-saved-list"></div>
-    </div>
-
-    <div id="tb-status" class="status-line"></div>
-  </div>
+  <!-- Build tab removed -->
 
   <!-- ═══════════ NARRATIVES TAB ═══════════ -->
   <div id="tab-narratives" class="tab-content">
