@@ -561,6 +561,9 @@ function renderZonePreview() {
 
   const boardCount = allBoardZones.length;
 
+  console.log('[Ad Creator] renderZonePreview: copy keys:', Object.keys(zones).map(k => `"${k}" → "${normalizeKey(k)}"`).join(', '));
+  console.log('[Ad Creator] renderZonePreview: board zones:', allBoardZones.flatMap(b => b.zones).map(z => `"${z.name}" → "${normalizeKey(z.name)}"`).join(', '));
+
   for (const [zone, text] of Object.entries(zones)) {
     const matchingBoards = allBoardZones
       .map((b, i) => ({ idx: i, match: b.zones.some(z => normalizeKey(z.name) === normalizeKey(zone)) }))
@@ -2320,6 +2323,7 @@ window.addEventListener('message', (event) => {
   if (msg.type === 'scan-all-result') {
     if (msg.data.error) { showStatus('Scan error: ' + msg.data.error, true); return; }
     allBoardZones = msg.data.frames || [];
+    console.log('[Ad Creator] scan-all-result:', allBoardZones.length, 'boards', allBoardZones.map(b => `${b.name}(${b.zones.length} zones: ${b.zones.map(z => z.name).join(',')})`).join(' | '));
     if (allBoardZones.length > 0) {
       const totalZ = allBoardZones.reduce((s, b) => s + b.zones.length, 0);
       frameInfo.innerHTML = `<strong>${allBoardZones.length} board(s)</strong> on page — ${totalZ} zone(s) total`;
