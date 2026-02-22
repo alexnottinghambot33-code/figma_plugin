@@ -557,16 +557,23 @@
       <input type="number" id="gen-variant-count" min="1" max="20" value="3" style="width:80px" />
     </div>
 
-    <!-- Generate blank template -->
+    <!-- Actions -->
     <div class="btn-row">
       <button class="btn-primary" id="gen-template-btn" style="flex:1">Generate Blank Template</button>
-      <button class="btn-secondary" id="gen-save-btn" style="flex:none">Save</button>
+      <button class="btn-secondary" id="gen-save-config-btn" style="flex:none" title="Save this setup as a reusable copy template">💾 Save Setup</button>
+    </div>
+    <div class="btn-row" id="gen-edit-actions" class="hidden" style="display:none">
+      <button class="btn-primary" id="gen-update-config-btn" style="flex:1">Update Template</button>
+      <button class="btn-secondary" id="gen-cancel-edit-btn" style="flex:none">Cancel</button>
     </div>
 
     <!-- Output viewer -->
     <div class="section hidden" id="gen-output">
       <label class="field-label">Generated Copy</label>
       <textarea id="gen-output-text" style="height:200px;font-size:11px;font-family:'SF Mono','Fira Code',monospace"></textarea>
+      <div class="btn-row" style="margin-top:4px">
+        <button class="btn-secondary btn-sm" id="gen-save-btn">📥 Download .md</button>
+      </div>
     </div>
 
     <!-- Saved Copy Templates (collapsible) -->

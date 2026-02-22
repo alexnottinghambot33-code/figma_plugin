@@ -1535,6 +1535,10 @@ const genOutputText = document.getElementById('gen-output-text') as HTMLTextArea
 const genStatusEl = document.getElementById('gen-status') as HTMLDivElement;
 const genSavedToggle = document.getElementById('gen-saved-toggle') as HTMLDivElement;
 const genSavedList = document.getElementById('gen-saved-list') as HTMLDivElement;
+const genSaveConfigBtn = document.getElementById('gen-save-config-btn') as HTMLButtonElement;
+const genUpdateConfigBtn = document.getElementById('gen-update-config-btn') as HTMLButtonElement;
+const genCancelEditBtn = document.getElementById('gen-cancel-edit-btn') as HTMLButtonElement;
+const genEditActions = document.getElementById('gen-edit-actions') as HTMLDivElement;
 
 // ── State ──
 let genPillars: string[] = [];
@@ -1576,8 +1580,14 @@ function genLoadIntoForm(t: GenCopyTemplate) {
   genPillars = [...t.pillars];
   genRenderPillars();
   genVariantCount.value = String(t.variantsPerPillar);
-  genShowStatus(`Editing "${t.name}" — modify and save`);
+  genShowEditMode(true);
+  genShowStatus(`Editing "${t.name}" — change pillars/narrative/variants then click Update`);
   document.getElementById('tab-generate')?.scrollTo(0, 0);
+}
+
+function genClearEditMode() {
+  genEditingId = null;
+  genShowEditMode(false);
 }
 
 function genRenderSaved() {
@@ -1609,7 +1619,7 @@ function genRenderSaved() {
     useBtn.textContent = 'Use';
     useBtn.addEventListener('click', () => {
       genLoadIntoForm(t);
-      genEditingId = null; // just load, don't track as edit
+      genClearEditMode(); // just load, don't track as edit
       genShowStatus(`Loaded "${t.name}"`);
     });
 
@@ -1637,6 +1647,11 @@ function genShowStatus(msg: string, isError = false) {
   genStatusEl.textContent = msg;
   genStatusEl.style.color = isError ? '#ff6b6b' : '#0D99FF';
   setTimeout(() => { genStatusEl.textContent = ''; }, 5000);
+}
+
+function genShowEditMode(editing: boolean) {
+  genEditActions.style.display = editing ? 'flex' : 'none';
+  genSaveConfigBtn.style.display = editing ? 'none' : '';
 }
 
 // ── Narrative dropdown (user narratives only) ──
@@ -1738,39 +1753,60 @@ document.getElementById('gen-template-btn')!.addEventListener('click', () => {
 
   genOutputText.value = md.trim();
   genOutputDiv.classList.remove('hidden');
-
-  // Save copy template config to settings
-  const templates = genLoadCopyTemplates();
-  if (genEditingId) {
-    const idx = templates.findIndex(t => t.id === genEditingId);
-    if (idx >= 0) {
-      templates[idx] = { ...templates[idx], narrativeId: genNarrativeSelect.value, pillars: [...genPillars], variantsPerPillar: variants };
-      genSaveCopyTemplates(templates);
-      genRenderSaved();
-      genShowStatus(`Template "${templates[idx].name}" updated`);
-      genEditingId = null;
-    }
-  } else {
-    const name = prompt('Copy template name:', genPillars.join(' / '));
-    if (name) {
-      templates.push({
-        id: Math.random().toString(36).slice(2, 14),
-        name,
-        narrativeId: genNarrativeSelect.value,
-        pillars: [...genPillars],
-        variantsPerPillar: variants,
-        createdAt: new Date().toISOString(),
-      });
-      genSaveCopyTemplates(templates);
-      genRenderSaved();
-      genShowStatus(`Template "${name}" saved`);
-    } else {
-      genShowStatus('Blank template generated');
-    }
-  }
+  genShowStatus('Blank template generated');
 });
 
-// ── Save copy file ──
+// ── Save Setup (new config) ──
+genSaveConfigBtn.addEventListener('click', () => {
+  if (genPillars.length === 0) { genShowStatus('Add at least one pillar', true); return; }
+  if (!genNarrativeSelect.value) { genShowStatus('Select a narrative', true); return; }
+  const name = prompt('Copy template name:', genPillars.join(' / '));
+  if (!name) return;
+  const templates = genLoadCopyTemplates();
+  templates.push({
+    id: Math.random().toString(36).slice(2, 14),
+    name,
+    narrativeId: genNarrativeSelect.value,
+    pillars: [...genPillars],
+    variantsPerPillar: parseInt(genVariantCount.value) || 3,
+    createdAt: new Date().toISOString(),
+  });
+  genSaveCopyTemplates(templates);
+  genRenderSaved();
+  genSaveFormState();
+  genShowStatus(`Saved "${name}" ✓`);
+});
+
+// ── Update Template (edit existing config) ──
+genUpdateConfigBtn.addEventListener('click', () => {
+  if (!genEditingId) return;
+  if (genPillars.length === 0) { genShowStatus('Add at least one pillar', true); return; }
+  const templates = genLoadCopyTemplates();
+  const idx = templates.findIndex(t => t.id === genEditingId);
+  if (idx < 0) { genShowStatus('Template not found', true); genClearEditMode(); return; }
+  const newName = prompt('Template name:', templates[idx].name);
+  if (!newName) return;
+  templates[idx] = {
+    ...templates[idx],
+    name: newName,
+    narrativeId: genNarrativeSelect.value,
+    pillars: [...genPillars],
+    variantsPerPillar: parseInt(genVariantCount.value) || 3,
+  };
+  genSaveCopyTemplates(templates);
+  genRenderSaved();
+  genSaveFormState();
+  genShowStatus(`Updated "${newName}" ✓`);
+  genClearEditMode();
+});
+
+// ── Cancel Edit ──
+genCancelEditBtn.addEventListener('click', () => {
+  genClearEditMode();
+  genShowStatus('Edit cancelled');
+});
+
+// ── Download generated output ──
 document.getElementById('gen-save-btn')!.addEventListener('click', () => {
   const text = genOutputText.value;
   if (!text) return;
